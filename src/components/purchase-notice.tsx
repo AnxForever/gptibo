@@ -8,9 +8,13 @@ import '@/styles/purchase-notice.css'
 
 function fulfillmentNotice(plan: PlanId) {
   switch (productForPlan(plan).id) {
+    case 'chatgpt': return {
+      emphasis: '成品号自动发货，付款确认后在订单页和下单邮箱查看账号资料。',
+      steps: ['付款确认后自动发货，在订单页或下单邮箱查看 ChatGPT 账号邮箱与密码。', '首次登录后请立即修改密码，勿将账号资料转发给他人。', '商品提供 1 个月质保，质保期内无法登录可通过原订单申请售后。'],
+    }
     case 'gemini': return {
-      emphasis: '需自行领取，付款后不会自动开通会员。',
-      steps: ['发货后，在订单或邮箱中查看领取链接。', '点击「立即领取」，核对 Google 账号并按指引操作。', '领取完成后，登录对应账号确认会员状态。'],
+      emphasis: '现成账号自动发货，付款确认后在订单页和下单邮箱查看账号资料。',
+      steps: ['付款确认后自动发货，在订单页或下单邮箱查看账号邮箱与密码。', '首次登录后请立即修改密码，勿将账号资料转发给他人。', '登录后请核对 Gemini Plus 会员状态，有疑问可通过原订单联系支持。'],
     }
     case 'duolingo': return {
       emphasis: '需自行兑换 CDK，付款后会员不会自动到账。',
@@ -23,6 +27,14 @@ function fulfillmentNotice(plan: PlanId) {
     case 'elevenlabs': return {
       emphasis: '现成稳定账号自动发货，付款后 30 分钟内必须登录并修改密码。',
       steps: ['付款确认后自动发货，在订单页或邮箱查收四段资料：邮箱、邮箱密码、Creator 密码、邮箱查看链接。', '账号为现成稳定账号，含 131K 积分/月；收到后 30 分钟内登录并修改密码，超时或逾期提交的售后不再受理。'],
+    }
+    case 'muse': return {
+      emphasis: '现成高级账号自动发货，付款后 30 分钟内登录并修改密码。',
+      steps: ['付款确认后自动发货，在订单页或下单邮箱查看账号资料。', '请在付款后 30 分钟内登录并修改密码，自行核对登录结果。'],
+    }
+    case 'notion': return {
+      emphasis: '付款确认后自动发货，请在订单页或下单邮箱查收开通资料。',
+      steps: ['付款确认后自动发货，开通资料与说明会在订单页显示并发送至下单邮箱。', '请按邮件正文指引完成使用，勿将资料转发给他人。'],
     }
     case 'devin': return {
       emphasis: '仅 1 份，付款后由工作人员人工发送专属开通链接。',

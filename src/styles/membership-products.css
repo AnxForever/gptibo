@@ -41,7 +41,7 @@
 .dark .voice-chip { background:#26262b; color:#e9e9ee; }
 .membership-product .store-action { transition:transform .2s,background .2s; }.membership-product .store-action:hover { transform:translateY(-2px); }
 .product-area > .membership-scene { margin:16px 0 22px; height:220px; flex-basis:220px; }
-.membership-purchase-note { margin:0 0 24px; white-space:pre-line; font-size:13px; line-height:1.8; }
+.membership-purchase-note { margin:0 0 24px; padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:var(--panel-tint); color:var(--muted-foreground); white-space:pre-line; font-size:12px; line-height:1.8; }
 .product-mark.mark-duolingo { background:#f0f8e7; }
 .product-mark.mark-gemini { background:#f3f1fd; }
 .product-mark .duo-art { position:static; width:100%; height:100%; transform:none; }

@@ -44,8 +44,22 @@ h1 { font-size:clamp(30px,3.4vw,43px); line-height:1.35; font-weight:600; letter
 .product-area { padding:28px 35px 0; }
 .product-topline { display:flex; justify-content:space-between; align-items:center; min-height:24px; }
 .section-kicker { font-size:10px; letter-spacing:1px; font-weight:500; color:var(--muted-foreground); }
-.availability { font-size:10px; color:var(--muted-foreground); display:flex; align-items:center; gap:5px; }
+.availability { font-size:10px; color:var(--muted-foreground); display:flex; align-items:center; gap:5px; font-variant-numeric:tabular-nums; }
 .availability>span { width:5px; height:5px; border-radius:50%; background:var(--success); }
+.availability.is-low { color:var(--warning); }
+.availability.is-low>span { background:var(--warning); }
+.availability.is-muted>span { background:var(--muted-foreground); opacity:.5; }
+.account-facts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:22px 0 4px; }
+.account-facts>div { min-width:0; padding:12px 13px; border:1px solid var(--border); border-radius:12px; background:var(--panel-tint); display:flex; flex-direction:column; gap:6px; }
+.account-facts dt { display:flex; align-items:center; gap:5px; font-size:10px; color:var(--muted-foreground); }
+.account-facts dd { font-size:12px; font-weight:550; line-height:1.45; color:var(--foreground); overflow-wrap:anywhere; }
+.single-plan-card { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-top:10px; padding:18px 20px; cursor:default; }
+.single-plan-card.is-disabled { opacity:.65; }
+.single-plan-main { min-width:0; }
+.single-plan-main .plan-option-top { gap:10px; }
+.single-plan-main p { margin-top:6px; font-size:11px; white-space:normal; line-height:1.6; }
+.single-plan-card .plan-price { margin-top:0; flex-shrink:0; }
+.summary-stock-low { color:var(--warning); font-weight:550; font-variant-numeric:tabular-nums; }
 .product-heading { display:flex; align-items:center; gap:16px; margin-top:27px; }
 .product-mark { width:58px; height:58px; border-radius:16px; display:grid; place-items:center; background:#1d1d1f; color:#fff; flex-shrink:0; box-shadow:inset 0 0 0 1px #ffffff18; }
 .product-mark svg { width:30px; height:30px; }
@@ -419,6 +433,8 @@ body:has(.catalog) #main-content { min-height:calc(100svh - 290px); }
 .renewal-notice { display:flex; align-items:flex-start; gap:7px; padding:10px 12px; border-radius:8px; background:var(--warning-bg); color:var(--warning); font-size:12px; line-height:1.7; }
 .renewal-notice svg { flex-shrink:0; margin-top:3px; }
 @media(max-width:760px) {
+  .account-facts { grid-template-columns:1fr; gap:8px; margin-top:18px; }
+  .single-plan-card { flex-direction:column; align-items:flex-start; gap:12px; padding:16px 15px; }
   .subscription-plans .plan-option { padding:15px 12px; column-gap:10px; }
   .subscription-plans .plan-option-top { gap:7px; }
   .subscription-plans .plan-option-top>span { font-size:15px; }

@@ -45,7 +45,7 @@ const smsFaq = [
 ]
 const generalFaq = [
   ['如何购买？', '选择服务，再进入详情页选择套餐。下单需填写可接收邮件的邮箱，服务开放情况以商品详情为准。'],
-  ['目前有哪些商品？', 'ElevenLabs Creator 3 个月、Gemini Plus 6 个月、Muse AI 高级账号与 Notion Business 3 个月已上架，付款后自动交付账号资料或开通资料；Devin Max 1 个月限量 1 份，付款后由工作人员交付开通链接；ChatGPT 提供 Plus、Pro 5×、Pro 10×、Pro 25× 四档订阅；多邻国提供 1 年会员，通过邮件发货；Gmail 提供美国个人白号，付款后自动邮件发货；Codex 提供按次接码。Claude 与 Grok 待上架，可登记上线提醒。'],
+  ['目前有哪些商品？', 'ElevenLabs Creator 3 个月、Gemini Plus 6 个月、Muse AI 高级账号与 Notion Business 3 个月已上架，付款后自动交付账号资料或开通资料；Devin Max 1 个月限量 1 份，付款后由工作人员交付开通链接；ChatGPT 提供 Plus 1 个月成品号，付款后邮件交付账号资料；多邻国提供 1 年会员，通过邮件发货；Gmail 提供美国个人白号，付款后自动邮件发货；Codex 提供按次接码。Claude 与 Grok 待上架，可登记上线提醒。'],
   ['在哪里查看结果？', '通过「我的订单」查看进度或继续服务。订单保存在服务器，也可通过下单邮箱验证找回。'],
   ['退款如何处理？', '在原订单申请售后，平台审核后安排退款。未交付或交付失败可申请全额退款，已完成订单按实际情况审核。'],
 ]
@@ -88,14 +88,18 @@ function App() {
   const [purchaseDraft, setPurchaseDraft] = useState<{ plan: PlanId; price: number; purchaseNote?: string; supportsWarranty?: boolean }>(() => ({ plan: plan.id, price: plan.price }))
   const isGmail = product.id === 'gmail'
   const isEmailProduct = EMAIL_PRODUCT_IDS.has(product.id)
-  const isAccountDelivery = isGmail || product.id === 'elevenlabs' || product.id === 'chatgpt'
+  const isAccountDelivery = isGmail || product.id === 'elevenlabs' || product.id === 'chatgpt' || product.id === 'gemini' || product.id === 'muse'
   // The delivery guide is shared by every account-shaped product; each one has a
   // different after-sales promise, so keep the last step honest per product.
   const accountDeliveryNote = product.id === 'elevenlabs'
     ? '收到邮箱、邮箱密码、Creator 密码与查看链接后，请在 30 分钟内登录并修改密码；超时后不再受理售后，遇到问题通过原订单联系支持。'
     : product.id === 'chatgpt'
       ? '收到账号资料后请立即登录并修改密码；商品提供 1 个月质保，质保期内账号无法登录，可通过原订单申请售后。'
-      : '收到账号资料后请尽快登录并修改密码；购买当天首次登录质保，遇到问题通过原订单联系支持。'
+      : product.id === 'muse'
+        ? '收到账号资料后请在 30 分钟内登录并修改密码；不支持质保，请自行核对登录结果。'
+        : product.id === 'gemini'
+          ? '收到账号邮箱与密码后请立即登录并修改密码，核对 Plus 会员状态，遇到问题通过原订单联系支持。'
+          : '收到账号资料后请尽快登录并修改密码；购买当天首次登录质保，遇到问题通过原订单联系支持。'
   // Staff-delivered email products reserve the order at payment and ship by hand.
   const isManualDelivery = isEmailProduct && planNeedsStaff(plan.id)
   const isXGift = product.id === 'x-premium'
@@ -191,7 +195,7 @@ function App() {
       </section> : <section className="empty-orders page-width"><h1>未找到这个商品</h1><p>返回商品列表，查看当前可用的服务。</p><Button onClick={() => navigate('store')}>查看全部商品</Button></section>}
     </main>
     <footer className="site-footer page-width"><div className="footer-top"><div className="brand footer-brand"><ShopBrand name={platformBrand ? undefined : brandName} logo={brandLogo} platform={platformBrand} pending={!store.catalogReady && !store.error} /></div><span>{t('让工具回归简单，让灵感自由生长。')}</span><button className="text-button" onClick={() => setDark(v => !v)}>{dark ? <Moon size={14} /> : <Sun size={14} />}{t(dark ? '深色外观' : '浅色外观')}</button></div><div className="footer-bottom"><span>© {new Date().getFullYear()} {brandName} · {t('独立服务商')}</span><div><button onClick={() => setNoticeOpen(true)}>{t('服务须知')}</button><button onClick={openSupport}>{t('联系支持')}</button><button className="footer-language" lang={locale === 'en' ? 'zh-CN' : 'en'} aria-label={locale === 'en' ? '切换为简体中文' : 'Switch to English'} onClick={() => setLocale(locale === 'en' ? 'zh-CN' : 'en')}>{locale === 'en' ? '简体中文' : 'English'}</button></div></div></footer>
-    {isDetail && <div className="mobile-purchase-bar"><div><strong>¥{Math.floor(plan.price)}<small>.{plan.price.toFixed(2).split('.')[1]}</small></strong><span>{product.name} {plan.name} · {plan.renewalOnly ? '仅续费' : isEmailProduct ? '一次购买' : isSms ? '按次购买' : isXGift ? '一次购买' : '按月订阅'}</span></div><Button disabled={store.busy || !store.ready || !plan.enabled || !store.checkoutEnabled} onClick={beginPurchase}>{!store.ready ? '读取中' : !plan.enabled ? '暂停售卖' : !store.checkoutEnabled ? '暂未开放' : plan.renewalOnly ? '立即续费' : '立即购买'} <ArrowRight size={15} /></Button></div>}
+    {isDetail && <div className="mobile-purchase-bar"><div><strong>¥{Math.floor(plan.price)}<small>.{plan.price.toFixed(2).split('.')[1]}</small></strong><span>{product.name} {plan.name} · {plan.renewalOnly ? '仅续费' : isEmailProduct ? '一次购买' : isSms ? '按次购买' : isXGift ? '一次购买' : '按月订阅'}</span></div><Button disabled={store.busy || !store.ready || !plan.enabled || !store.checkoutEnabled || store.catalog.find(item => item.id === plan.id)?.stock === 0} onClick={beginPurchase}>{!store.ready ? '读取中' : !plan.enabled ? '暂停售卖' : !store.checkoutEnabled ? '暂未开放' : store.catalog.find(item => item.id === plan.id)?.stock === 0 ? '已售罄' : plan.renewalOnly ? '立即续费' : '立即购买'} <ArrowRight size={15} /></Button></div>}
     <Dialog open={helpOpen} onOpenChange={setHelpOpen}><DialogContent className="info-dialog catalog-help motion-dialog"><DialogHeader><DialogTitle>{t('购买帮助')}</DialogTitle><DialogDescription>{t('先选择商品，再查看对应套餐和服务流程。')}</DialogDescription></DialogHeader><Accordion className="faq-list">{generalFaq.map(([q, a], i) => <AccordionItem key={t(q)} value={`general-${i}`}><AccordionTrigger>{t(q)}</AccordionTrigger><AccordionContent>{t(a)}</AccordionContent></AccordionItem>)}</Accordion></DialogContent></Dialog>
     <RecoveryDialog open={recoveryOpen} onClose={() => setRecoveryOpen(false)} onUpdated={() => void store.refresh(true)} />
     <PurchaseFlow couponAvailable={store.catalog.find(item => item.id === purchaseDraft.plan)?.has_coupons === true} shopSlug={store.partner?.slug} notice={purchaseNoticeOpen ? { purchaseNote: purchaseDraft.purchaseNote, supportsWarranty: purchaseDraft.supportsWarranty, onContinue: () => { setAcceptedPlan(purchaseDraft.plan); setPurchaseNoticeOpen(false) } } : undefined} paymentMethods={store.paymentMethods} onOrderUpdated={store.acceptOrder} testingEnabled={store.testingEnabled} emailMode={emailOpen} draft={purchaseDraft} initialEmail={store.recoveryEmail} onSubmitEmail={create} pendingAction={store.pendingAction?.id === activeId ? store.pendingAction?.action : undefined} onUpdated={() => void store.refresh(true)} busy={store.busy} error={store.error} order={activeOrder} open={checkoutOpen} onOpenChange={changeCheckoutOpen} onCloseComplete={() => setPurchaseNoticeOpen(false)} onAction={onAction} onOrders={() => { changeCheckoutOpen(false); navigate('orders') }} />

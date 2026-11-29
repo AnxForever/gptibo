@@ -86,11 +86,19 @@
 @media(max-width:540px) { .live-session-form textarea { font-size:16px; min-height:132px; } .live-session-heading label { font-size:12px; } .live-session-heading>a { font-size:11px; } }
 @media(prefers-reduced-motion:reduce) { .live-watch>span,.live-watch>i { animation:none; } .live-session-form textarea,.live-pay-timer,.live-qr-frame img { transition:none; } }
 
-.membership-direct-delivery { display: grid; gap: 12px; min-width: 0; padding: 18px; border: 1px solid var(--border); border-radius: 16px; background: var(--muted); }
-.membership-direct-delivery h3 { margin: 0; font-size: 18px; }
-.membership-direct-delivery p { margin: 0; font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
-.membership-direct-delivery pre { margin: 0; padding: 12px; border-radius: 10px; background: var(--background); font-size: 13px; line-height: 1.6; }
+.membership-direct-delivery { display: grid; gap: 14px; min-width: 0; padding: 18px; border: 1px solid color-mix(in srgb, var(--success) 24%, var(--border)); border-radius: 16px; background: color-mix(in srgb, var(--success-bg) 35%, var(--card)); }
+.membership-delivery-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.membership-delivery-badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; background: var(--success-bg); color: var(--success); font-size: 12px; font-weight: 600; }
+.membership-delivery-kind { font-size: 11px; color: var(--muted-foreground); }
+.membership-delivery-code { margin: 0; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--foreground); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .membership-delivery-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.membership-delivery-actions > button,
+.membership-delivery-actions > a { flex: 1 1 140px; min-height: 38px; }
+.membership-delivery-instructions { margin: 0; padding: 11px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--border); display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.75; color: var(--foreground); white-space: pre-line; overflow-wrap: anywhere; }
+.membership-delivery-instructions > svg { flex-shrink: 0; margin-top: 3px; color: var(--primary); }
+.membership-delivery-mail { margin: 0; display: flex; align-items: flex-start; gap: 7px; font-size: 11px; line-height: 1.7; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.membership-delivery-mail > svg { flex-shrink: 0; margin-top: 3px; }
+.membership-delivery-mail strong { color: var(--foreground); font-weight: 550; }
 
 /* Transitions.dev text-state exit/entry, paired with measured 300ms height. */
 .live-checkout-stage[data-leaving=true] { animation:state-enter var(--text-swap-dur) ease-in-out reverse both; pointer-events:none; }

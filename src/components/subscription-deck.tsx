@@ -6,11 +6,14 @@ import { DECK_CYCLE_MS, deckFrame, deckTimeline, fanFrame, mixPose } from '@/lib
 export function SubscriptionDeck({ plans }: { plans: DisplaySubscriptionPlan[] }) {
   const { t } = useStorefrontI18n()
   const deck = useRef<HTMLDivElement>(null)
+  // One plan has nothing to shuffle: render a still card instead of the
+  // four-card extract/hide cycle.
+  const single = plans.length === 1
   const hovered = useRef(false)
   const focused = useRef(false)
   useEffect(() => {
     const element = deck.current
-    if (!element) return
+    if (!element || single) return
     const cards = Array.from(element.querySelectorAll<HTMLDivElement>('[data-tier]'))
     const reduced = matchMedia('(prefers-reduced-motion: reduce)')
     let index = 0, elapsed = 0, last: number | null = null, frame = 0
@@ -48,13 +51,13 @@ export function SubscriptionDeck({ plans }: { plans: DisplaySubscriptionPlan[] }
     document.addEventListener('visibilitychange', resetClock)
     frame = requestAnimationFrame(tick)
     return () => { cancelAnimationFrame(frame); document.removeEventListener('visibilitychange', resetClock) }
-  }, [])
-  return <div className="store-deck" ref={deck} role="group" tabIndex={0} aria-label={t('ChatGPT 套餐，悬停或聚焦展开全部')}
+  }, [single])
+  return <div className="store-deck" ref={deck} role="group" tabIndex={single ? -1 : 0} data-phase={single ? 'inspect' : undefined} data-single={single || undefined} aria-label={t(single ? 'ChatGPT 在售套餐' : 'ChatGPT 套餐，悬停或聚焦展开全部')}
     onPointerEnter={event => { if (event.pointerType === 'mouse') hovered.current = true }}
     onPointerLeave={() => { hovered.current = false; focused.current = false }}
     onFocus={() => { focused.current = true }}
     onBlur={() => { focused.current = false }}>
-    {plans.map((plan, i) => <div className="store-tier" data-tier={i} key={plan.id}>
+    {plans.map((plan, i) => <div className="store-tier" data-tier={i} data-copy-visible={single ? 'true' : undefined} key={plan.id}>
       <div className="store-tier-face">
       <span className="store-tier-copy"><span className="store-tier-brand">ChatGPT</span><strong className="store-tier-name">{plan.name}</strong></span>
       <span className="store-tier-price">{plan.price === null ? <small>{t('价格待加载')}</small> : <>¥{formatCatalogPrice(plan.price)}<small>{t('/ 月')}</small></>}</span>

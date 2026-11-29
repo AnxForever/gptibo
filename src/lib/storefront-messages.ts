@@ -135,6 +135,7 @@ export const englishMessages: Readonly<Record<string, string>> = {
   '待上架': 'Coming soon',
   'Codex 接码': 'Codex SMS',
   '按次服务': 'Pay per use',
+  'ChatGPT 在售套餐': 'ChatGPT plan on sale',
   'ChatGPT 套餐，悬停或聚焦展开全部': 'ChatGPT plans. Hover or focus to expand all.',
   '/ 月': '/ month',
   '天，继续学习': 'days of learning',

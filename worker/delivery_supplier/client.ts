@@ -4,6 +4,7 @@ import { boundedResponseText } from '../bounded-response.ts'
 export const mappings = {
   'gemini-pro-18m': { id: 'S_09', maxUsdCents: 60 },
   'duolingo-12m': { id: 'S_03', maxUsdCents: 60 },
+  'chatgpt-plus-1m': { id: 'S_A056EE6D9F31821E', maxUsdCents: 420 },
 } as const
 export const isDeliverySupplierPlan = (plan: string): plan is keyof typeof mappings => Object.hasOwn(mappings, plan)
 export type Product = { service_id: string; name: string; price: number; stock: number; availability_state?: string }

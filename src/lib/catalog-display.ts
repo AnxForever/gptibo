@@ -1,6 +1,10 @@
 import type { CatalogPlan } from './api.ts'
+import { PLANS } from './demo-orders.ts'
 
-const subscriptionTiers = [{ id: 'plus', name: 'Plus' }, { id: 'pro-5x', name: 'Pro 5×' }, { id: 'pro-20x', name: 'Pro 10×' }, { id: 'pro-25x', name: 'Pro 25×' }]
+// The shelf now carries one ready-made ChatGPT Plus account; the retired Plus
+// and Pro rows stay out of the visible plan list but remain in ORDER_PLANS for
+// historical orders.
+const subscriptionTiers = PLANS.filter(plan => plan.productId === 'chatgpt').map(plan => ({ id: plan.id, name: plan.name }))
 export function catalogSubscriptionPlans(offers: CatalogPlan[]) {
   return subscriptionTiers.map(tier => {
     const offer = offers.find(o => o.product_id === 'chatgpt' && o.id === tier.id)

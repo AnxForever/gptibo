@@ -122,20 +122,21 @@ test('new prices do not rewrite historical Plus or retired Pro orders', () => {
   const oldPro: DemoOrder = { ...order, id: 'YMX-1234ABCD', plan: 'pro', price: 800 }
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => JSON.stringify([order, oldPro]) } })
   assert.deepEqual(readOrders().map(item => [item.plan, item.price]), [['plus', 168], ['pro', 800]])
-  assert.equal(makeOrder('plus').price, 139)
+  assert.equal(makeOrder('chatgpt-plus-1m').price, 130)
+  assert.throws(() => makeOrder('plus'), /no longer available/)
   assert.equal(ORDER_PLANS.find(plan => plan.id === oldPro.plan)?.name, 'Pro')
   assert.throws(() => makeOrder('pro'), /no longer available/)
 })
 
-test('four ChatGPT tiers retain their prices and allow 10x and 25x new subscriptions', () => {
-  assert.deepEqual(PLANS.filter(plan => plan.productId === 'chatgpt').map(plan => [plan.id, plan.price, plan.renewalOnly]), [['plus', 139, false], ['pro-5x', 699, false], ['pro-20x', 1400, false], ['pro-25x', 4500, false]])
-  for (const id of ['pro-5x', 'pro-20x', 'pro-25x'] as const) {
-    const purchase = makeOrder(id)
-    const done = transitionOrder(transitionOrder(transitionOrder(purchase, 'pay'), 'submit-success', 1000), 'settle', 1000 + PROCESS_MS)
-    assert.equal(done.plan, id)
-    assert.equal(done.price, purchase.price)
-    assert.equal(done.status, 'success')
-    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => JSON.stringify([done]) } })
-    assert.deepEqual(readOrders(), [done])
-  }
+test('the ChatGPT shelf sells one ready-made Plus account and keeps retired tiers readable', () => {
+  assert.deepEqual(PLANS.filter(plan => plan.productId === 'chatgpt').map(plan => [plan.id, plan.price, plan.renewalOnly]), [['chatgpt-plus-1m', 130, false]])
+  const purchase = makeOrder('chatgpt-plus-1m')
+  const done = transitionOrder(transitionOrder(transitionOrder(purchase, 'pay'), 'submit-success', 1000), 'settle', 1000 + PROCESS_MS)
+  assert.equal(done.plan, 'chatgpt-plus-1m')
+  assert.equal(done.price, purchase.price)
+  assert.equal(done.status, 'success')
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => JSON.stringify([done]) } })
+  assert.deepEqual(readOrders(), [done])
+  for (const id of ['plus', 'pro-5x', 'pro-20x', 'pro-25x'] as const) assert.throws(() => makeOrder(id), /no longer available/)
+  assert.ok(ORDER_PLANS.some(plan => plan.id === 'pro-25x'))
 })

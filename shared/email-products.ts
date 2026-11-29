@@ -1,6 +1,10 @@
 import { isXGiftPlan } from './xgift-products.ts'
 export const EMAIL_PRODUCTS = {
   'gmail-account': { productId: 'gmail', name: 'Gmail 邮箱账号', kind: 'cdk', label: '账号资料', duration: '1 个账号' },
+  // The retired `plus` row stays out of this map: it was sold as an own-account
+  // top-up, and its historical orders must keep the recharge flow. This new row
+  // is the ready-made account the shop actually sells now.
+  'chatgpt-plus-1m': { productId: 'chatgpt', name: 'ChatGPT Plus 1 个月', kind: 'cdk', label: '账号资料', duration: '1 个月' },
   // The 18-month row is retired supply: it stays so historical orders keep their
   // claim-link delivery, and the shop never renders it.
   'gemini-pro-18m': { productId: 'gemini', name: 'Gemini Pro 18 个月会员', kind: 'link', label: '领取链接', duration: '18 个月', legacy: true },

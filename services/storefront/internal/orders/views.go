@@ -184,8 +184,9 @@ func EmailKind(plan string) string {
 		return "link"
 	// plus is auto-delivered with account credentials, so it validates as cdk,
 	// but it stays out of EMAIL_PRODUCTS: the storefront still sells it as a
-	// subscription rather than as an email product.
-	case "duolingo-12m", "gmail-account", "plus", "elevenlabs-creator-3m", "gemini-plus-6m", "muse-account", "notion-business-3m":
+	// subscription rather than as an email product. chatgpt-plus-1m is the
+	// ready-made account SKU and is an email product.
+	case "duolingo-12m", "gmail-account", "plus", "elevenlabs-creator-3m", "gemini-plus-6m", "muse-account", "notion-business-3m", "chatgpt-plus-1m":
 		return "cdk"
 	}
 	return ""

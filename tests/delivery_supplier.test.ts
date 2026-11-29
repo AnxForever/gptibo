@@ -14,7 +14,7 @@ async function setup(t: Context, plan: keyof typeof mappings = 'gemini-pro-18m',
   const s = await customerFixture(); t.after(() => s.db.close())
   Object.assign(s.env, { ORDER_TESTING_ENABLED: 'false', EMAIL_PRODUCTS_ENABLED: 'true', RESEND_API_KEY: 'mock-mail-key', RESEND_FROM: 'Anx <delivery@example.test>', PAYMENT_NOTIFY_ORIGIN: 'https://shop.example.invalid', ALIPAY_APP_ID: '2026000000000000', ALIPAY_SELLER_ID: '2088000000000000', ALIPAY_APP_PRIVATE_KEY: keys.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(), ALIPAY_PUBLIC_KEY: keys.publicKey.export({ type: 'spki', format: 'pem' }).toString(), DELIVERY_SUPPLIER_API_KEY: 'mock-delivery_supplier-key', DELIVERY_SUPPLIER_CHECKOUT_ENABLED: 'true', DELIVERY_SUPPLIER_CNY_PER_USD: '6.7' })
   const value = plan === 'gemini-pro-18m' ? 'https://claim.example.test/PRIVATE-CLAIM' : 'PRIVATE-CDK'
-  const state = { posts: [] as { key: string | null; body: string }[], mails: [] as { key: string | null; body: string }[], losePost: false, loseMail: false, pending: false, refund: false, stock: 10, price: mappings[plan].maxUsdCents / 100, balance: 1.9, mismatch: false, actual: mappings[plan].maxUsdCents / 100, netDelta: 0, refundDelta: 0, badValue: false, nullNet: false, duringPost: undefined as (() => Promise<void>) | undefined, ...amounts }
+  const state = { posts: [] as { key: string | null; body: string }[], mails: [] as { key: string | null; body: string }[], losePost: false, loseMail: false, pending: false, refund: false, stock: 10, price: mappings[plan].maxUsdCents / 100, balance: Math.max(1.9, mappings[plan].maxUsdCents / 100 + 0.1), mismatch: false, actual: mappings[plan].maxUsdCents / 100, netDelta: 0, refundDelta: 0, badValue: false, nullNet: false, duringPost: undefined as (() => Promise<void>) | undefined, ...amounts }
   t.mock.method(globalThis, 'fetch', async (url: string | URL | Request, options: RequestInit) => {
     const headers = new Headers(options.headers)
     if (String(url) === 'https://api.resend.com/emails') {
@@ -40,12 +40,15 @@ async function setup(t: Context, plan: keyof typeof mappings = 'gemini-pro-18m',
     return Response.json({ success: true, order: { order_id: state.mismatch ? 'API_OTHER' : 'API_TEST', service_id: mappings[plan].id, order_status: state.refund ? 'refunded' : state.pending ? 'pending' : 'success', requested_quantity: 1, delivered_quantity: state.refund || state.pending ? 0 : 1, charged_amount: state.actual, refunded_amount: (state.refund ? state.actual : 0) + state.refundDelta, net_charged_amount: (state.refund ? 0 : state.actual) + state.netDelta, partial_delivery: false, delivered_products: state.pending || state.refund ? [] : [state.badValue ? 'javascript:alert(1)' : value], retry_after_seconds: 120 } })
   })
   const buyer = (await s.request('/api/orders/client', {})).headers.get('set-cookie')!.split(';')[0]
-  const create = () => s.request('/api/orders', { key: crypto.randomUUID(), plan, expectedPrice: 1990, email: 'customer@example.test' }, buyer)
+  // Plans no longer share one price: read the catalogue so the loop over every
+  // mapped SKU creates an order at that plan's own retail price.
+  const planPrice = Number((s.db.prepare('SELECT price_cents FROM catalog_plans WHERE id=?').get(plan) as { price_cents: number }).price_cents)
+  const create = () => s.request('/api/orders', { key: crypto.randomUUID(), plan, expectedPrice: planPrice, email: 'customer@example.test' }, buyer)
   const response = await create(); assert.equal(response.status, 201, await response.clone().text())
   const order = (await response.json()).order
   async function pay() {
     s.db.prepare("INSERT INTO payments(order_id,provider,account,amount_cents,expires_at,created_at,updated_at) SELECT id,'alipay',?,price_cents,?,?,? FROM orders WHERE id=? ON CONFLICT DO NOTHING").run(s.env.ALIPAY_APP_ID!, Date.now() + 60000, Date.now(), Date.now(), order.id)
-    await applyPaymentResult(s.env, (await findPayment(s.env, order.id))!, { orderId: order.id, amountCents: 1990, status: 'paid', tradeNo: 'trade_delivery_supplier' })
+    await applyPaymentResult(s.env, (await findPayment(s.env, order.id))!, { orderId: order.id, amountCents: planPrice, status: 'paid', tradeNo: 'trade_delivery_supplier' })
   }
   const ready = () => s.db.prepare('UPDATE delivery_supplier_orders SET next_check_at=0 WHERE order_id=?').run(order.id)
   const view = async () => (await (await s.request('/api/orders/' + order.id, undefined, buyer)).json()).order

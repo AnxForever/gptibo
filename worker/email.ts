@@ -13,6 +13,7 @@ const deliveryTemplates: Readonly<Record<string, 'delivery-elevenlabs' | 'delive
   'gemini-plus-6m': 'delivery-gemini-plus',
   'muse-account': 'delivery-account',
   'notion-business-3m': 'delivery-account',
+  'chatgpt-plus-1m': 'delivery-account',
   plus: 'delivery-account',
   'gmail-account': 'delivery-gmail',
   'devin-max-1m': 'delivery-devin',

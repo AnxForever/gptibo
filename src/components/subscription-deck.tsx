@@ -49,7 +49,7 @@ export function SubscriptionDeck({ plans }: { plans: DisplaySubscriptionPlan[] }
     frame = requestAnimationFrame(tick)
     return () => { cancelAnimationFrame(frame); document.removeEventListener('visibilitychange', resetClock) }
   }, [])
-  return <div className="store-deck" ref={deck} role="group" tabIndex={0} aria-label={t('ChatGPT 四档月度套餐，悬停或聚焦展开全部')}
+  return <div className="store-deck" ref={deck} role="group" tabIndex={0} aria-label={t('ChatGPT 套餐，悬停或聚焦展开全部')}
     onPointerEnter={event => { if (event.pointerType === 'mouse') hovered.current = true }}
     onPointerLeave={() => { hovered.current = false; focused.current = false }}
     onFocus={() => { focused.current = true }}

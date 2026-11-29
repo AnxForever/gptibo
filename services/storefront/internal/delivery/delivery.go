@@ -42,6 +42,7 @@ var credentialPlans = map[string]string{
 	"gemini-plus-6m":        "delivery-gemini-plus",
 	"muse-account":          "delivery-account",
 	"notion-business-3m":    "delivery-account",
+	"chatgpt-plus-1m":       "delivery-account",
 	// A ready-made Plus account arrives as pipe-joined credentials, not a code.
 	"plus": "delivery-account",
 }

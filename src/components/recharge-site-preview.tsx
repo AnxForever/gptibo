@@ -49,7 +49,7 @@ export function RechargeSitePreview() {
   }, [])
   const product = PRODUCTS[0]
   const plans = productPlans('chatgpt').map(plan => ({ ...plan, price: (scene.offers.find(offer => offer.id === plan.id)?.price_cents ?? plan.price * 100) / 100, enabled: Boolean(scene.offers.find(offer => offer.id === plan.id)?.enabled ?? true) }))
-  const selected = scene.view === 'package' && scene.phase < 2 && !scene.reduced ? 'pro-5x' : 'plus'
+  const selected = 'chatgpt-plus-1m'
   const plan = plans.find(plan => plan.id === selected)!
   const payment = scene.view === 'payment'
   const connecting = scene.view === 'session' || payment && scene.phase >= 3
@@ -60,7 +60,7 @@ export function RechargeSitePreview() {
   const confirmed = scene.view === 'session' && scene.phase === 2
   const emailMode = scene.view === 'package' || payment && scene.phase === 0
   const order: ServerOrder = {
-    id: 'YMX-00000000', plan: 'plus', planName: 'Plus', price: plans[0].price, createdAt: 1790726400000, updatedAt: 1790726400000, version: 0, mode: 'live',
+    id: 'YMX-00000000', plan: 'chatgpt-plus-1m', planName: 'Plus · 1 个月', price: plans[0].price, createdAt: 1790726400000, updatedAt: 1790726400000, version: 0, mode: 'live',
     status: success ? 'success' : result ? 'processing' : connecting ? 'session' : 'pending', paymentStatus: connecting || result ? 'paid' : 'unpaid',
     fulfillment: { paymentUrl: null, expiresAt: null, rechargeStatus: success ? 'success' : result ? 'processing' : null, retryKey: null, retryMode: null, canSubmit: connecting, message: null, accountEmailMasked: connecting || result ? 'a***@example.com' : null, finishedAt: success ? 1790726520000 : null },
   }

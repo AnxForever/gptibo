@@ -5,11 +5,7 @@ import { confirmedRefundLabel, type PlatformOrderStatus } from '../../shared/pla
 export const PLANS = [
   { id: 'x-premium-3m', productId: 'x-premium', name: 'Premium · 3 个月', price: 35, renewalOnly: false, subtitle: '三个月，探索更多。', description: '轻松开始，体验 Premium', features: ['无需账号密码', '付款前验证账号', '订单进度可查'] },
   { id: 'x-premium-6m', productId: 'x-premium', name: 'Premium · 6 个月', price: 55, renewalOnly: false, subtitle: '六个月，继续精彩。', description: '更长时间，持续探索', features: ['无需账号密码', '付款前验证账号', '订单进度可查'] },
-  { id: 'plus', productId: 'chatgpt', name: 'Plus', price: 139, renewalOnly: false, subtitle: '日常灵感，持续在线。', description: '适合日常问答、写作与学习', features: ['写作、学习与灵感探索', '图片理解与创意表达', '个人账号使用体验'] },
-  { id: 'pro-5x', productId: 'chatgpt', name: 'Pro 5×', price: 699, renewalOnly: false, subtitle: '选择你的 Pro 订阅。', description: 'Pro 5× 档位，按月订阅', features: ['Pro 5× 订阅', '个人账号使用', '订单进度可查'] },
-  // Keep the existing ID for supplier mappings and historical orders.
-  { id: 'pro-20x', productId: 'chatgpt', name: 'Pro 10×', price: 1400, renewalOnly: false, subtitle: '更多额度，继续你的探索。', description: 'Pro 10× 档位，支持新开与续费', features: ['Pro 10× 订阅', '支持新开与续费', '订单进度可查'] },
-  { id: 'pro-25x', productId: 'chatgpt', name: 'Pro 25×', price: 4500, renewalOnly: false, subtitle: '更高额度，继续你的探索。', description: 'Pro 25× 档位，支持新开与自动充值', features: ['Pro 25× 订阅', '支持新开 · 自动充值', '订单进度可查'] },
+  { id: 'chatgpt-plus-1m', productId: 'chatgpt', name: 'Plus · 1 个月', price: 130, renewalOnly: false, subtitle: '现成的 Plus，登录即用。', description: 'ChatGPT Plus 1 个月 · 成品账号邮件交付', features: ['ChatGPT Plus 会员 1 个月', '成品账号 · 自动发货', '1 个月质保 · 收到后立即改密'] },
   { id: 'codex-sms-once', productId: 'codex-sms', name: '单次接码', price: 10, renewalOnly: false, subtitle: '一次接码，清楚明了。', description: '接收一次短信验证码', features: ['按次购买', '订单内查看验证码', '无需提交 Session'] },
   { id: 'gemini-plus-6m', productId: 'gemini', name: '6 个月会员', price: 13.9, renewalOnly: false, subtitle: '让灵感，多一点时间。', description: '6 个月会员 · 账号资料邮件交付', features: ['6 个月会员', '账号资料邮件交付', '自动发货 · 订单页可查看'] },
   { id: 'duolingo-12m', productId: 'duolingo', name: '1 年会员', price: 19.9, renewalOnly: false, subtitle: '和 Duo 一起，把学习继续。', description: '1 年会员 · 兑换 CDK 邮件交付', features: ['1 年会员', '邮件兑换 CDK', '自动发货 · 订单页可领取'] },
@@ -20,7 +16,17 @@ export const PLANS = [
   { id: 'gmail-account', productId: 'gmail', name: '美国长效白号 · 带 2FA', price: 18.8, renewalOnly: false, subtitle: '一个邮箱，让连接开始。', description: '个人 Gmail 白号 · 账号资料自动邮件交付', features: ['美国个人白号 · 带 2FA', '付款后自动邮件发货', '购买当天首次登录质保'] },
 ] as const
 // Retired plans remain readable without silently changing historical purchases.
-export const ORDER_PLANS = [...PLANS, { id: 'pro', productId: 'chatgpt', name: 'Pro', price: 800, renewalOnly: false }] as const
+// `plus` and the Pro tiers were sold as own-account top-ups; the shop now sells
+// the ready-made `chatgpt-plus-1m` account instead.
+const RETIRED_PLANS = [
+  { id: 'plus', productId: 'chatgpt', name: 'Plus', price: 139, renewalOnly: false },
+  { id: 'pro-5x', productId: 'chatgpt', name: 'Pro 5×', price: 699, renewalOnly: false },
+  // Keep the existing ID for supplier mappings and historical orders.
+  { id: 'pro-20x', productId: 'chatgpt', name: 'Pro 10×', price: 1400, renewalOnly: false },
+  { id: 'pro-25x', productId: 'chatgpt', name: 'Pro 25×', price: 4500, renewalOnly: false },
+  { id: 'pro', productId: 'chatgpt', name: 'Pro', price: 800, renewalOnly: false },
+] as const
+export const ORDER_PLANS = [...PLANS, ...RETIRED_PLANS] as const
 export type PlanId = typeof ORDER_PLANS[number]['id']
 export type OrderStatus = 'pending' | 'session' | 'processing' | 'success' | 'failed' | 'cancelled'
 export type DemoOrder = { id: string; plan: PlanId; price: number; createdAt: number; status: OrderStatus; startedAt?: number; outcome?: 'success' | 'failed'; smsPhone?: string; customerEmail?: string | null; refundedCents?: number; platformStatus?: PlatformOrderStatus | null; refundHold?: boolean; redemptionBlocked?: boolean }

@@ -94,7 +94,7 @@ function App() {
   const accountDeliveryNote = product.id === 'elevenlabs'
     ? '收到邮箱、邮箱密码、Creator 密码与查看链接后，请在 30 分钟内登录并修改密码；超时后不再受理售后，遇到问题通过原订单联系支持。'
     : product.id === 'chatgpt'
-      ? '收到账号资料后请立即登录并修改密码；商品提供 1 个月质保，质保期内账号无法登录，可通过原订单申请售后。'
+      ? '收到账号资料后请尽快登录并核对 Plus 会员状态；直接使用即可，不需要修改 2FA。商品提供 1 个月质保，自行修改 2FA、使用第三方工具或违反 OpenAI 规定导致的问题除外。'
       : product.id === 'muse'
         ? '收到账号资料后请在 30 分钟内登录并修改密码；不支持质保，请自行核对登录结果。'
         : product.id === 'gemini'

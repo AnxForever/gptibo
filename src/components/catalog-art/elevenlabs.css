@@ -1,44 +1,20 @@
-.eleven-audio-clip {
-  --clip-paper-line: #d6d4d1;
-  --clip-ink: #34322f;
-  --clip-cursor: #ab562e;
-  --clip-cycle: 4.8s;
-  display: grid;
-  justify-items: center;
-  width: min(78%, 242px);
-  gap: 27px;
+.eleven-voice-art {
+  display:grid;
+  justify-items:center;
+  align-content:center;
+  gap:17px;
+  width:min(90%,240px);
 }
-
-.dark .eleven-audio-clip {
-  --clip-paper-line: #56534f;
-  --clip-ink: #e3dfdb;
-  --clip-cursor: #f4aa7e;
-}
-
-.eleven-audio-clip > .official-product-logo { width: min(76%, 167px); aspect-ratio: 694 / 90; }
-.eleven-clip-track { display: block; width: 100%; height: 59px; overflow: visible; }
-.eleven-clip-baseline, .eleven-clip-ruler { stroke: var(--clip-paper-line); stroke-width: .85; }
-.eleven-clip-unplayed { stroke: var(--clip-paper-line); }
-.eleven-clip-samples { transform-box: fill-box; transform-origin: center; }
-.eleven-clip-played { stroke: var(--clip-ink); clip-path: inset(0 42% 0 0) view-box; }
-.eleven-clip-playhead { color: var(--clip-cursor); transform-box: view-box; transform: translateX(58%); }
-
-@media (prefers-reduced-motion: no-preference) {
-  .eleven-clip-played { animation: eleven-ink-sample var(--clip-cycle) linear -.55s infinite; }
-  .eleven-clip-playhead { animation: eleven-scan-sample var(--clip-cycle) linear -.55s infinite; }
-  .eleven-clip-samples { transition: transform .32s ease-out; }
-  .store-product:focus-within .eleven-clip-samples { transform: scaleY(1.14); }
-}
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .store-product:hover .eleven-clip-samples { transform: scaleY(1.14); }
-}
-
-/* The scan and its inked portion share one clock; the end holds before the loop restarts. */
-@keyframes eleven-ink-sample {
-  0%, 6% { clip-path: inset(0 100% 0 0) view-box; }
-  86%, 100% { clip-path: inset(0 0 0 0) view-box; }
-}
-@keyframes eleven-scan-sample {
-  0%, 6% { transform: translateX(0); }
-  86%, 100% { transform: translateX(100%); }
+.eleven-voice-art > .official-product-logo { width:128px; aspect-ratio:694 / 90; }
+.eleven-voice-orb { position:relative; width:118px; aspect-ratio:1; }
+.eleven-orb-poster,.eleven-orb-live { position:absolute; inset:0; pointer-events:none; }
+.eleven-orb-poster { background:url(/artwork/elevenlabs/orb-light.png) center/contain no-repeat; }
+.dark .eleven-orb-poster { background-image:url(/artwork/elevenlabs/orb-dark.png); }
+.eleven-orb-live { opacity:0; }
+.eleven-voice-orb[data-render=live] .eleven-orb-poster { opacity:0; }
+.eleven-voice-orb[data-render=live] .eleven-orb-live { opacity:1; }
+@media (prefers-reduced-motion:no-preference) {
+  .eleven-orb-poster,.eleven-orb-live { transition:opacity .2s ease; }
+  .eleven-voice-orb { transition:translate .32s ease-out; }
+  .eleven-voice-orb[data-state=talking] { translate:0 -2px; }
 }

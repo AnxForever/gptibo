@@ -32,7 +32,12 @@ BRAND_SOURCE_LINKS = tuple(f'](https://{target})' for target in (
     'muse.ai/',
     'muse.ai/images/landing/brand/muse-logo.svg',
 ))
-BINARY_ASSETS = {'public/email-logo.png', 'public/email-shop.png', 'src/assets/hero.png'}
+PNG_ASSETS = {
+    'public/email-logo.png', 'public/email-shop.png', 'src/assets/hero.png',
+    'public/artwork/elevenlabs/perlin-noise.png',
+    'public/artwork/elevenlabs/orb-light.png',
+    'public/artwork/elevenlabs/orb-dark.png',
+}
 FORBIDDEN_PARTS = {'.git', '.secrets', '.imports', '.admin-auth', '.xgift-private',
                    'node_modules', 'dist', '.preview', '.wrangler', 'artifacts', '__pycache__'}
 FORBIDDEN_SUFFIXES = {'.pem', '.key', '.p12', '.pfx', '.sqlite', '.db', '.dump',
@@ -77,11 +82,14 @@ def scan(root, files):
             findings.append((name, 0, 'private/runtime artifact'))
             continue
         data = path.read_bytes()
+        if path.suffix.lower() == '.png':
+            if name not in PNG_ASSETS or not data.startswith(b'\x89PNG\r\n\x1a\n'):
+                findings.append((name, 0, 'unreviewed binary asset'))
+            continue
         try:
             source = data.decode('utf-8')
         except UnicodeDecodeError:
-            if name not in BINARY_ASSETS or not data.startswith(b'\x89PNG\r\n\x1a\n'):
-                findings.append((name, 0, 'unreviewed binary asset'))
+            findings.append((name, 0, 'unreviewed binary asset'))
             continue
         for rule, pattern in [('private key', SECRET), ('credential token', TOKEN)]:
             for match in pattern.finditer(source):

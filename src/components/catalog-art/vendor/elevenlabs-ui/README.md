@@ -1,0 +1,7 @@
+# ElevenLabs UI Orb
+
+`orb.tsx` adapts the ElevenLabs UI Orb component and its GLSL shaders from commit `1909af6b522dc97f2ec8f49230be2e9a1a7f6e7e`. The component code is copyright 2025 Eleven Labs Inc. and distributed under the MIT license. [Upstream component](https://github.com/elevenlabs/ui/blob/1909af6b522dc97f2ec8f49230be2e9a1a7f6e7e/apps/www/registry/elevenlabs-ui/ui/orb.tsx) · [License notice](../../../../../public/licenses/elevenlabs-ui.txt)
+
+The catalog uses the first Orb demo's blue palette (`#CADCFC`, `#A0B9D1`) and seed `1000`. ElevenLabs also uses the Orb as a voice avatar in its Voice Picker. [Orb demo](https://github.com/elevenlabs/ui/blob/1909af6b522dc97f2ec8f49230be2e9a1a7f6e7e/apps/www/registry/elevenlabs-ui/examples/orb-demo.tsx#L8-L40) · [Voice Picker](https://github.com/elevenlabs/ui/blob/1909af6b522dc97f2ec8f49230be2e9a1a7f6e7e/apps/www/registry/elevenlabs-ui/ui/voice-picker.tsx#L154-L178)
+
+The storefront paces the renderer and pauses it outside the viewport or when the page is hidden. It uses React Three Fiber's `useLoader` to load `public/artwork/elevenlabs/perlin-noise.png`, a local copy of the texture referenced by the upstream component. The light and dark posters are still frames rendered from the same shader. [Upstream texture reference](https://github.com/elevenlabs/ui/blob/1909af6b522dc97f2ec8f49230be2e9a1a7f6e7e/apps/www/registry/elevenlabs-ui/ui/orb.tsx#L101-L103)

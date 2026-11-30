@@ -61,7 +61,7 @@ export function MembershipScene({ productId }: { productId: MembershipSceneId })
 
   if (productId !== 'gemini' && productId !== 'duolingo') {
     const Artwork = artwork[productId]
-    return <div ref={ref} className="membership-artwork" data-product-art={productId} data-paused={!visible} aria-hidden="true"><Artwork /></div>
+    return <div ref={ref} className="membership-artwork" data-product-art={productId} data-paused={!visible} aria-hidden="true"><Artwork visible={visible} /></div>
   }
   return <div ref={ref} className={`membership-scene scene-${productId}`} data-paused={!visible}>
     <div className="membership-visual" aria-hidden="true">

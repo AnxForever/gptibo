@@ -2,16 +2,14 @@ import { OfficialProductLogo } from '../official-product-logo'
 import './devin.css'
 
 export function DevinArtwork() {
-  return <div className="devin-diff" aria-hidden="true">
-    <div className="devin-diff-header">
-      <OfficialProductLogo productId="devin" wordmark />
-      <svg className="devin-diff-check" viewBox="0 0 20 16" fill="none">
-        <path d="m2 8 5 5L18 2" pathLength="1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </div>
-    <div className="devin-diff-lines">
-      <div className="devin-diff-removed"><span>−</span><code>return a</code></div>
-      <div className="devin-diff-added"><span>+</span><code>return a + b</code></div>
-    </div>
+  return <div className="devin-signature" aria-hidden="true">
+    <svg className="devin-branch" viewBox="0 0 256 100" fill="none" strokeWidth="1.6" strokeLinecap="round" focusable="false">
+      <path className="devin-branch-base" d="M18 50H96" />
+      <path className="devin-branch-ink" pathLength="1" d="M30 50C42 50 39 30 52 30H68C82 30 79 50 96 50" />
+      <circle className="devin-start-point" cx="18" cy="50" r="3" />
+      <circle className="devin-commit-point" cx="60" cy="30" r="3" />
+      <circle className="devin-merge-point" cx="96" cy="50" r="3.5" />
+    </svg>
+    <div className="devin-lockup"><OfficialProductLogo productId="devin" wordmark /></div>
   </div>
 }

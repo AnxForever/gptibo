@@ -60,9 +60,8 @@ export function SubscriptionDeck({ plans }: { plans: DisplaySubscriptionPlan[] }
     {plans.map((plan, i) => <div className="store-tier" data-tier={i} data-copy-visible={single ? 'true' : undefined} key={plan.id}>
       <div className="store-tier-face">
       <span className="store-tier-copy">
-        <span className="store-tier-brand">ChatGPT{single && <span className="store-tier-pill">{t('成品号')}</span>}</span>
-        <strong className="store-tier-name">{plan.name}</strong>
-        {single && <span className="store-tier-meta">{t('自动发货 · 1 个月质保')}</span>}
+        <span className="store-tier-brand">ChatGPT</span>
+        <strong className="store-tier-name">{t(plan.name)}</strong>
       </span>
       <span className="store-tier-price">{plan.price === null ? <small>{t('价格待加载')}</small> : <>¥{formatCatalogPrice(plan.price)}<small>{t('/ 月')}</small></>}</span>
       </div>

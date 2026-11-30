@@ -3,7 +3,7 @@ import { Check, LoaderCircle, TriangleAlert } from 'lucide-react'
 import { ProductLogo, ProductMark } from './brand'
 import '@/styles/x-premium.css'
 
-export function XPremiumScene() {
+export function XPremiumScene({ termLabel }: { termLabel: string }) {
   const ref = useRef<HTMLDivElement>(null)
   const [paused, setPaused] = useState(false)
   useEffect(() => {
@@ -19,7 +19,7 @@ export function XPremiumScene() {
     <div className="x-card-float">
       <div className="x-member-card">
         <div className="x-scene-wordmark"><ProductLogo productId="x-premium" /><span>Premium</span></div>
-        <div className="x-card-caption"><span>MEMBERSHIP</span><span>3 / 6 <small>MONTHS</small></span></div>
+        <div className="x-card-caption"><span>MEMBERSHIP</span>{termLabel && <span>{termLabel} <small>MONTHS</small></span>}</div>
         <div className="x-card-sheen" />
       </div>
     </div>

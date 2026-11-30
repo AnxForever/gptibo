@@ -200,7 +200,7 @@ test('account and link plans carry their own template instead of the generic CDK
   // backup Worker never ships Duolingo or Gemini-18-month wording to these SKUs.
   const credential = 'buyer@example.test:MAILBOX-PW:ACCOUNT-PW:https://mail.example.test/inbox'
   const cases: { plan: string; kind: 'link' | 'cdk'; value: string; subject: RegExp; banned: RegExp }[] = [
-    { plan: 'gemini-plus-6m', kind: 'cdk', value: credential, subject: /Gemini Plus 6 个月/, banned: /18 个月|多邻国|兑换 CDK/ },
+    { plan: 'gemini-plus-6m', kind: 'cdk', value: credential, subject: /Gemini Plus 12 个月/, banned: /18 个月|多邻国|兑换 CDK/ },
     { plan: 'muse-account', kind: 'cdk', value: credential, subject: /账号资料已发货/, banned: /多邻国|兑换 CDK|Gemini Pro/ },
     { plan: 'notion-business-3m', kind: 'cdk', value: credential, subject: /账号资料已发货/, banned: /多邻国|兑换 CDK|Gemini Pro/ },
     { plan: 'devin-max-1m', kind: 'link', value: 'https://claim.example.test/devin/abc', subject: /Devin Max 1 个月/, banned: /Gemini|多邻国|兑换 CDK/ },

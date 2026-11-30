@@ -45,7 +45,7 @@ const elevenlabsHtml = await render(createElement(ElevenlabsDeliveryEmail))
 templates['delivery-elevenlabs'] = { subject: 'ElevenLabs Creator 3 个月 · 账号资料已发货', html: elevenlabsHtml, text: toPlainText(elevenlabsHtml) }
 if (preview) await writeFile(new URL('../artifacts/emails/delivery-elevenlabs.html', import.meta.url), platformEmail(elevenlabsHtml).replaceAll('__RECHARGE_DELIVERY_ORDER__', 'YMX-PREVIEW').replaceAll('__RECHARGE_DELIVERY_VALUE__', 'demo@example.test:DEMO-MAILBOX-PASSWORD:DEMO-ACCOUNT-PASSWORD:https://example.test/verify/abc').replaceAll('__RECHARGE_DELIVERY_INSTRUCTIONS__', '此为测试预览，账号资料无效。请通过原订单联系支持。'))
 const geminiPlusHtml = await render(createElement(GeminiPlusDeliveryEmail))
-templates['delivery-gemini-plus'] = { subject: 'Gemini Plus 6 个月 · 账号资料已发货', html: geminiPlusHtml, text: toPlainText(geminiPlusHtml) }
+templates['delivery-gemini-plus'] = { subject: 'Gemini Plus 12 个月 · 账号资料已发货', html: geminiPlusHtml, text: toPlainText(geminiPlusHtml) }
 if (preview) await writeFile(new URL('../artifacts/emails/delivery-gemini-plus.html', import.meta.url), platformEmail(geminiPlusHtml).replaceAll('__RECHARGE_DELIVERY_ORDER__', 'YMX-PREVIEW').replaceAll('__RECHARGE_DELIVERY_VALUE__', 'demo@example.test:DEMO-MAILBOX-PASSWORD:DEMO-ACCOUNT-PASSWORD:https://example.test/verify/abc').replaceAll('__RECHARGE_DELIVERY_INSTRUCTIONS__', '此为测试预览，账号资料无效。请通过原订单联系支持。'))
 const accountHtml = await render(createElement(AccountDeliveryEmail))
 templates['delivery-account'] = { subject: '账号资料已发货', html: accountHtml, text: toPlainText(accountHtml) }

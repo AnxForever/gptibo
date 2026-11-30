@@ -8,7 +8,7 @@ export const EMAIL_PRODUCTS = {
   // The 18-month row is retired supply: it stays so historical orders keep their
   // claim-link delivery, and the shop never renders it.
   'gemini-pro-18m': { productId: 'gemini', name: 'Gemini Pro 18 个月会员', kind: 'link', label: '领取链接', duration: '18 个月', legacy: true },
-  'gemini-plus-6m': { productId: 'gemini', name: 'Gemini Plus 6 个月会员', kind: 'cdk', label: '账号资料', duration: '6 个月' },
+  'gemini-plus-6m': { productId: 'gemini', name: 'Gemini Plus 12 个月会员', kind: 'cdk', label: '账号资料', duration: '12 个月' },
   'duolingo-12m': { productId: 'duolingo', name: '多邻国 1 年会员', kind: 'cdk', label: '兑换 CDK', duration: '1 年' },
   'elevenlabs-creator-3m': { productId: 'elevenlabs', name: 'ElevenLabs Creator 3 个月', kind: 'cdk', label: '账号资料', duration: '3 个月' },
   'muse-account': { productId: 'muse', name: 'Muse AI 高级账号', kind: 'cdk', label: '账号资料', duration: '长期' },

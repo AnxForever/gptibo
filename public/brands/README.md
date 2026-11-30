@@ -1,7 +1,17 @@
 # Brand marks
 
-OpenAI, Codex, Claude, Grok and ElevenLabs SVG marks are sourced from [Lobe Icons](https://github.com/lobehub/lobe-icons), package `@lobehub/icons-static-svg`, retrieved 2026-09-26 (ElevenLabs on 2026-11-18, version 1.103.0). The original SVG paths are retained and rendered as CSS masks to support light/dark themes. The upstream MIT license is included in this directory. Brand names and marks belong to their respective owners.
+OpenAI, Codex, Claude and Grok SVG marks come from `@lobehub/icons-static-svg`, retrieved 2026-09-26. The original paths are rendered as CSS masks for light and dark themes. The MIT license in this directory applies to the Lobe Icons assets. Brand names and marks belong to their respective owners. [Lobe Icons](https://github.com/lobehub/lobe-icons)
 
+## Official product marks
+
+The storefront serves these SVGs locally and places them directly on the page in product cards and compact views. Sources were verified on 2026-11-30.
+
+| Product | Local assets and treatment | Publisher source |
+| --- | --- | --- |
+| Devin | Cards use `devin-wordmark.svg` on light surfaces and `devin-wordmark-light.svg` on dark surfaces. The compact mark is `devin.svg`. | [Devin brand assets](https://devin.ai/brand) |
+| ElevenLabs | The full `elevenlabs-wordmark.svg` and compact `elevenlabs.svg` symbol use monochrome CSS masks for both themes. | [ElevenLabs brand guidelines and press kit](https://elevenlabs.io/brand) |
+| Notion | Light surfaces use `notion.svg`, the original Block. Dark surfaces use `notion-dark.svg`, the official Block with a white outline. | [Notion logo guidelines](https://notion.notion.site/Logos-6331ef1fc18241f8bae8a4b923b05ce4) · [Block](https://www.notion.com/front-static/shared/logos/new-block.svg) · [Outlined Block](https://www.notion.com/front-static/shared/logos/block-sticker.svg) |
+| Muse | `muse.svg` retains the original blue gradient at both sizes and in both themes. | [Muse homepage](https://muse.ai/) · [Official SVG](https://muse.ai/images/landing/brand/muse-logo.svg) |
 
 ## Duolingo Duo home animation
 

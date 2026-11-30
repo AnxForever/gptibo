@@ -2,6 +2,7 @@ import { useStorefrontI18n } from '@/lib/storefront-i18n'
 import { useEffect, useId, useRef, useState } from 'react'
 import { EMAIL_PRODUCTS } from '../../shared/email-products'
 import { DuoAnimation } from './duo-animation'
+import { OfficialProductLogo, type LogoProductId } from './official-product-logo'
 import '@/styles/membership-products.css'
 
 export function DuoMark() {
@@ -18,66 +19,22 @@ export function GeminiMark() {
   </svg>
 }
 
-export type MembershipSceneId = 'gemini' | 'duolingo' | 'elevenlabs' | 'muse' | 'notion' | 'devin'
+type AnimatedSceneId = 'gemini' | 'duolingo'
+export type MembershipSceneId = AnimatedSceneId | LogoProductId
+const geminiDuration = Object.values(EMAIL_PRODUCTS).find(product => product.productId === 'gemini' && !('legacy' in product))?.duration
 
-const waveform = [5, 10, 7, 22, 38, 23, 43, 71, 88, 62, 39, 53, 27, 16, 30, 54, 39, 23, 12, 10, 18, 31, 24, 53, 81, 64, 94, 70, 47, 62, 41, 26, 34, 16, 9, 5]
-const currentProducts = Object.values(EMAIL_PRODUCTS).filter(product => !('legacy' in product))
-
-function SceneDuration({ productId }: { productId: MembershipSceneId }) {
+function GeminiDuration() {
   const { t } = useStorefrontI18n()
-  const duration = currentProducts.find(product => product.productId === productId)?.duration
-  if (!duration) return null
-
-  const translated = t(duration)
+  if (!geminiDuration) return null
+  const translated = t(geminiDuration)
   const parts = /^(\d+)\s*(.+)$/.exec(translated)
-  if (!parts) return <span className="membership-duration duration-text">{translated}</span>
-
-  const caption = productId === 'gemini' && duration.endsWith('个月') ? t('个月，探索更多') : parts[2]
+  if (!parts) return <span className="membership-duration">{translated}</span>
+  const caption = geminiDuration.endsWith('个月') ? t('个月，探索更多') : parts[2]
   return <span className="membership-duration">{parts[1]}<span>{caption}</span></span>
 }
 
-function SceneArtwork({ productId, visible }: { productId: MembershipSceneId; visible: boolean }) {
+function AnimatedMembershipScene({ productId }: { productId: AnimatedSceneId }) {
   const { t } = useStorefrontI18n()
-  switch (productId) {
-    case 'duolingo':
-      return <>
-        <span className="duo-word word-hello">Hello!</span><span className="duo-word word-bonjour">Bonjour</span>
-        <DuoAnimation visible={visible} /><span className="membership-duration">365<span>{t('天，继续学习')}</span></span>
-      </>
-    case 'gemini':
-      return <>
-        <div className="gemini-orbit orbit-outer" /><div className="gemini-orbit orbit-inner" />
-        <div className="gemini-star"><GeminiMark /></div>
-        <span className="gemini-spark spark-one">✦</span><span className="gemini-spark spark-two">✦</span>
-      </>
-    case 'elevenlabs':
-      return <>
-        <div className="voice-wave">{waveform.map((height, i) => <i key={i} style={{ height: `${height}%` }} />)}</div>
-        <div className="voice-core"><span className="voice-mark" /></div>
-      </>
-    case 'notion':
-      return <>
-        <span className="notion-sheet sheet-under" />
-        <div className="notion-sheet sheet-top">
-          <div className="notion-sheet-head"><span className="notion-sheet-logo" /><span className="notion-sheet-heading" /></div>
-          <div className="notion-sheet-lines"><i /><i /><i /></div>
-        </div>
-      </>
-    case 'devin':
-      return <div className="devin-terminal">
-        <div className="devin-dots"><i /><i /><i /></div>
-        <div className="devin-prompt"><i /><b /></div>
-        <div className="devin-code"><span /><span /><span /></div>
-      </div>
-    case 'muse':
-      return <>
-        <span className="muse-ribbon ribbon-back" /><span className="muse-ribbon ribbon-front" />
-        <div className="muse-core"><img src="/brands/muse.svg" alt="" width={72} height={72} /></div>
-      </>
-  }
-}
-
-export function MembershipScene({ productId }: { productId: MembershipSceneId }) {
   const ref = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(true)
   useEffect(() => {
@@ -89,8 +46,20 @@ export function MembershipScene({ productId }: { productId: MembershipSceneId })
 
   return <div ref={ref} className={`membership-scene scene-${productId}`} data-paused={!visible}>
     <div className="membership-visual" aria-hidden="true">
-      <SceneArtwork productId={productId} visible={visible} />
-      {productId !== 'duolingo' && <SceneDuration productId={productId} />}
+      {productId === 'duolingo' ? <>
+        <span className="duo-word word-hello">Hello!</span><span className="duo-word word-bonjour">Bonjour</span>
+        <DuoAnimation visible={visible} /><span className="membership-duration">365<span>{t('天，继续学习')}</span></span>
+      </> : <>
+        <div className="gemini-orbit orbit-outer" /><div className="gemini-orbit orbit-inner" />
+        <div className="gemini-star"><GeminiMark /></div>
+        <span className="gemini-spark spark-one">✦</span><span className="gemini-spark spark-two">✦</span>
+        <GeminiDuration />
+      </>}
     </div>
   </div>
+}
+
+export function MembershipScene({ productId }: { productId: MembershipSceneId }) {
+  if (productId === 'gemini' || productId === 'duolingo') return <AnimatedMembershipScene productId={productId} />
+  return <div className="membership-logo-stage" aria-hidden="true"><OfficialProductLogo productId={productId} wordmark /></div>
 }

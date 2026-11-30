@@ -21,6 +21,17 @@ PUBLIC_HOSTS = {
     'www.w3.org', 'www.apache.org', 'ui.shadcn.com', 'transitions.dev', 'vite.dev',
     'www.duolingo.com', 'www.duolingo.cn', 'd35aaqx5ub95lt.cloudfront.net',
 }
+# Publisher links are documentation only. These exact Markdown destinations are
+# accepted in the brand asset inventory, without allowing runtime traffic to them.
+BRAND_SOURCE_LINKS = tuple(f'](https://{target})' for target in (
+    'devin.ai/brand',
+    'elevenlabs.io/brand',
+    'notion.notion.site/Logos-6331ef1fc18241f8bae8a4b923b05ce4',
+    'www.notion.com/front-static/shared/logos/new-block.svg',
+    'www.notion.com/front-static/shared/logos/block-sticker.svg',
+    'muse.ai/',
+    'muse.ai/images/landing/brand/muse-logo.svg',
+))
 BINARY_ASSETS = {'public/email-logo.png', 'public/email-shop.png', 'src/assets/hero.png'}
 FORBIDDEN_PARTS = {'.git', '.secrets', '.imports', '.admin-auth', '.xgift-private',
                    'node_modules', 'dist', '.preview', '.wrangler', 'artifacts', '__pycache__'}
@@ -80,6 +91,9 @@ def scan(root, files):
                 findings.append((name, source.count('\n', 0, match.start()) + 1, 'non-placeholder cloud resource ID'))
         if path.name == 'package-lock.json':
             continue  # Dependency integrity is checked by npm ci and Gitleaks.
+        if name == 'public/brands/README.md':
+            for link in BRAND_SOURCE_LINKS:
+                source = source.replace(link, ']()')
         for line, text in enumerate(source.splitlines(), 1):
             for match in URL.finditer(text):
                 try:
@@ -101,7 +115,7 @@ def main():
     args = parser.parse_args()
     if args.tree:
         root = args.tree.resolve()
-        files = [str(p.relative_to(root)) for p in root.rglob('*') if p.is_file() or p.is_symlink()]
+        files = [p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file() or p.is_symlink()]
     else:
         root = Path(__file__).resolve().parents[1]
         files = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=root).decode().split('\0')

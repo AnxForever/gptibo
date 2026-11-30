@@ -9,6 +9,7 @@ import { toString as qrToString } from 'qrcode'
 import { Check, ExternalLink, Mail, RefreshCw, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { api, errorMessage } from '@/lib/api'
+import { useStorefrontI18n } from '@/lib/storefront-i18n'
 import { visiblePolling } from '@/lib/visible-polling'
 import type { ServerOrder } from '@/lib/use-store'
 import type { CheckoutProps } from './checkout'
@@ -19,6 +20,7 @@ import '@/styles/live-checkout.css'
 
 type Payment = { amountCents?: number; feeCents?: number; feeBps?: number; provider?: string; status: string; qr: string | null; expiresAt: number }
 export function ManualCheckout({ order, open, onUpdated, onOrderUpdated, onOrders, refreshTarget, refreshDisabled }: CheckoutProps & { order: ServerOrder }) {
+  const { t } = useStorefrontI18n()
   const [payment, setPayment] = useState<Payment | null>(null)
   const [methods, setMethods] = useState<PaymentMethodOption[]>([])
   const paymentRef = useRef<Payment | null>(null)
@@ -34,6 +36,7 @@ export function ManualCheckout({ order, open, onUpdated, onOrderUpdated, onOrder
   const claimUrl = gmail ? null : membershipClaimUrl(order.delivery?.value)
   const deliveryLabel = emailProduct(order.plan)?.label ?? '兑换 CDK'
   const emailDelivery = Boolean(order.delivery)
+  const unconfirmedElevenLabsMail = order.plan === 'elevenlabs-creator-3m' && order.delivery?.status !== 'sent'
   const automatic = Boolean(order.delivery?.automatic)
   const paused = order.redemptionBlocked || order.refundHold || (order.refundedCents ?? 0) >= Math.round(order.price * 100)
   const expired = payment !== null && payment.expiresAt <= Date.now()
@@ -95,9 +98,11 @@ export function ManualCheckout({ order, open, onUpdated, onOrderUpdated, onOrder
           <CopyButton variant={claimUrl ? 'outline' : 'default'} value={order.delivery.value} label={claimUrl ? '复制领取链接' : '复制' + deliveryLabel} />
         </div>
         {order.delivery.instructions && <p className="membership-delivery-instructions"><ShieldCheck size={14} aria-hidden="true" /><span>{order.delivery.instructions}</span></p>}
-        <p className="membership-delivery-mail"><Mail size={13} aria-hidden="true" /><span>{order.delivery.status === 'sent' ? '同一份资料已发送至' : '同一份资料正在同步发送至'} <strong>{order.customerEmail}</strong>，请妥善保管，勿转发他人。</span></p>
+        <p className="membership-delivery-mail"><Mail size={13} aria-hidden="true" /><span>{unconfirmedElevenLabsMail ? t('请以上方商品信息中的发件状态为准。') : <>{order.delivery.status === 'sent' ? '同一份资料已发送至' : '同一份资料正在同步发送至'} <strong>{order.customerEmail}</strong>，</>}{t('请妥善保管，勿转发他人。')}</span></p>
       </section>}
-      {!xgift && !order.delivery?.value && order.status === 'success' && <PaymentMessage state="success" title={emailDelivery ? '商品已邮件发货' : '人工开通已完成'}>{emailDelivery ? <>发货邮件已提交邮件服务。请在 <strong>{order.customerEmail}</strong> 查收，并按邮件说明领取。若未收到，请联系支持核对。</> : '请前往 ChatGPT 查看订阅。'}</PaymentMessage>}
+      {!xgift && !order.delivery?.value && order.status === 'success' && (unconfirmedElevenLabsMail
+        ? <PaymentMessage state="idle" title={t('订单已完成')}>{t('尚无邮件已发出的确认记录。如需核对，请在本订单联系支持。')}</PaymentMessage>
+        : <PaymentMessage state="success" title={emailDelivery ? '商品已邮件发货' : '人工开通已完成'}>{emailDelivery ? <>发货邮件已提交邮件服务。请在 <strong>{order.customerEmail}</strong> 查收，并按邮件说明领取。若未收到，请联系支持核对。</> : '请前往 ChatGPT 查看订阅。'}</PaymentMessage>)}
       {xgift && (order.status === 'session' || order.status === 'processing' || order.status === 'success' || order.status === 'failed') && <XRechargeStatus status={order.status} state={xgift.state} />}
       {order.status === 'cancelled' && <PaymentMessage state="closed" title="订单已关闭">如已付款，请联系支持核对本订单。</PaymentMessage>}
       {!xgift && order.status === 'failed' && <PaymentMessage state="idle" title="发货待处理">本次商品未完成交付，请通过原订单联系支持处理售后，无需重新付款。</PaymentMessage>}

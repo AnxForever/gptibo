@@ -17,6 +17,20 @@
 .flow-price { font-size:20px; font-weight:600; letter-spacing:-.5px; white-space:nowrap; font-variant-numeric:tabular-nums; line-height:1.2; color:var(--foreground); }
 .flow-price small { font-size:13px; font-weight:500; margin-right:2px; }
 .flow-product-qty { font-size:11px; color:var(--muted-foreground); line-height:1.2; letter-spacing:0.02em; }
+.order-product-facts { margin:0 0 20px; }
+.order-facts-heading { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:10px; }
+.order-facts-heading h3 { margin:0; font-size:17px; font-weight:600; letter-spacing:-.35px; outline:none; }
+.order-facts-heading > span { color:var(--muted-foreground); font-size:11px; }
+.order-product-facts dl { margin:0; display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:baseline; gap:8px 7px; font-size:13px; line-height:1.5; }
+.order-product-facts dl > div { display:contents; }
+.order-product-facts dt { display:flex; justify-content:space-between; align-items:baseline; gap:7px; color:var(--muted-foreground); }
+.order-facts-separator { flex:none; font:11px/1 ui-monospace,monospace; font-variant-ligatures:none; }
+.order-product-facts dd { min-width:0; margin:0; overflow-wrap:anywhere; }
+.order-facts-product { display:flex; align-items:center; gap:7px; font-weight:550; }
+.order-facts-product .product-mark.small { width:26px; height:26px; }
+.order-facts-amount { font-weight:600; font-variant-numeric:tabular-nums; }
+.order-product-facts dd > small { display:block; margin-top:2px; color:var(--muted-foreground); font-size:11px; }
+.order-product-facts time { display:inline-block; margin-inline-start:8px; color:var(--muted-foreground); font-size:11px; }
 .flow-steps { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; border-bottom:1px solid var(--border); padding:0 0 22px; margin:0; list-style:none; }
 .flow-steps li { display:flex; align-items:center; justify-content:center; gap:6px; color:var(--muted-foreground); font-size:10px; white-space:nowrap; transition:color 260ms var(--modal-ease); }
 .flow-steps li>span:first-child { display:grid; place-items:center; flex-shrink:0; width:21px; height:21px; border-radius:50%; background:var(--secondary); font-size:10px; transition:color 260ms var(--modal-ease),background 260ms var(--modal-ease); }

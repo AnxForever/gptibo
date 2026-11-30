@@ -190,6 +190,9 @@ h1 { font-size:clamp(30px,3.4vw,43px); line-height:1.35; font-weight:600; letter
 .order-row-price { font-size:13px; font-weight:500; width:95px; text-align:right; }
 .order-row>svg { color:var(--muted-foreground); transition:transform .2s ease,color .15s ease; }
 .order-row:hover>svg { color:var(--foreground); transform:translateX(2px); }
+.order-row-action { display:inline-flex; flex:none; align-items:center; justify-content:flex-end; gap:4px; color:var(--primary); font-size:12px; font-weight:500; line-height:1.5; }
+.order-row:has(.order-row-action) .order-row-main>strong { overflow-wrap:anywhere; }
+@media(max-width:560px) { .order-row-action { flex-basis:100%; } }
 .empty-orders { text-align:center; padding:65px 15px; }
 .empty-icon { width:72px; height:72px; border-radius:22px; background:var(--secondary); margin:0 auto 22px; display:grid; place-items:center; color:var(--muted-foreground); }
 .empty-orders h2 { font-size:20px; font-weight:500; }

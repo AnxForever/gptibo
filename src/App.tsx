@@ -179,16 +179,22 @@ function App() {
         {!store.ready ? <div className="empty-orders" role="status"><h2>{t('正在连接订单服务')}</h2><p>{t('读取服务器记录后显示订单。')}</p></div> : filtered.length ? <div className="order-list">{filtered.map(order => {
           const orderProduct = productForPlan(order.plan)
           const orderPlan = ORDER_PLANS.find(item => item.id === order.plan)!
+          const isElevenLabs = orderProduct.id === 'elevenlabs'
+          const savedPlanName = t(order.planName?.trim() || orderPlan.name)
+          const productTitle = isElevenLabs && savedPlanName.toLowerCase().startsWith('elevenlabs')
+            ? savedPlanName : `${t(orderProduct.name)} ${savedPlanName}`
           const status = order.mode === 'live' || store.testingEnabled ? orderLabel(order) : '已归档'
-          return <button className="order-row" key={order.id} onClick={() => { setEmailOpen(false); setActiveId(order.id); setCheckoutOpen(true) }}>
+          return <button className="order-row" key={order.id} aria-haspopup="dialog" onClick={() => { setEmailOpen(false); setActiveId(order.id); setCheckoutOpen(true) }}>
             <ProductMark small productId={orderProduct.id} />
             <div className="order-row-main">
-              <strong>{t(orderProduct.name)} {order.planName ? t(order.planName) : t(orderPlan.name)}{orderPlan.renewalOnly && t(' · 续费')}<span>{t(orderProduct.quantity)}</span></strong>
+              <strong>{productTitle}{orderPlan.renewalOnly && t(' · 续费')}{!isElevenLabs && <span>{t(orderProduct.quantity)}</span>}</strong>
               <span>{order.id} <span className="order-date">· {new Date(order.createdAt).toLocaleString(locale === 'en' ? 'en-US' : 'zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></span>
             </div>
             <span className={'status-pill status-' + order.status}><span />{t(status)}</span>
             <strong className="order-row-price">¥{(order.paymentSummary ? order.paymentSummary.amountCents / 100 : order.price).toFixed(2)}</strong>
-            <ChevronRight size={17} />
+            {isElevenLabs
+              ? <span className="order-row-action">{t('查看商品信息')}<ChevronRight size={15} aria-hidden="true" /></span>
+              : <ChevronRight size={17} aria-hidden="true" />}
           </button>
         })}</div> : <div className="empty-orders"><div className="empty-icon"><Search size={30} strokeWidth={1.2} /></div><h2>{orders.length ? t('没有找到匹配的订单') : t('还没有购买记录。')}</h2><p>{orders.length ? t('试试其他订单号，或切换订单状态。') : t('下单后，可在这里查看进度与服务结果。')}</p><Button onClick={() => { if (orders.length) { setQuery(''); setFilter('all') } else navigate('store') }}>{orders.length ? t('查看全部订单') : t('去看看商品')}<ArrowRight size={15} /></Button></div>}
         <div className="order-help"><Clock3 size={15} /><span>{t('新订单可通过下单邮箱找回；未留邮箱的旧订单仍需保留原浏览器 Cookie。')}</span></div>

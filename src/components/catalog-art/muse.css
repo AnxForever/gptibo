@@ -1,0 +1,70 @@
+.muse-conversation {
+  --muse-cycle:5.8s;
+  --muse-question:#eaf1ff;
+  --muse-question-ink:#284e82;
+  --muse-reply:#fff;
+  --muse-edge:#dce3ed;
+  --muse-accent:#4275b8;
+  display:grid;
+  align-content:center;
+  gap:10px;
+  width:min(90%,238px);
+  font-size:12px;
+  line-height:1.4;
+}
+.dark .muse-conversation {
+  --muse-question:#223753;
+  --muse-question-ink:#d1e4ff;
+  --muse-reply:#20242b;
+  --muse-edge:#393f49;
+  --muse-accent:#91b6e9;
+}
+.muse-question {
+  justify-self:end;
+  padding:8px 13px;
+  border-radius:14px 14px 3px 14px;
+  background:var(--muse-question);
+  color:var(--muse-question-ink);
+}
+.muse-answer-row { display:flex; align-items:center; gap:8px; }
+.muse-answer-row > .official-product-logo { flex:none; width:37px; height:37px; }
+.muse-answer-slot { display:grid; align-items:center; justify-items:start; }
+.muse-thinking,.muse-reply {
+  grid-area:1/1;
+  border:1px solid var(--muse-edge);
+  border-radius:14px 14px 14px 3px;
+  background:var(--muse-reply);
+  box-shadow:0 3px 9px -5px #23385933;
+}
+.muse-thinking { display:flex; gap:4px; padding:12px 13px; opacity:0; }
+.muse-thinking > i { width:4px; height:4px; border-radius:50%; background:var(--muse-accent); }
+.muse-reply { display:grid; gap:6px; padding:9px 13px; color:var(--foreground); }
+.muse-reply > span { display:flex; align-items:center; gap:7px; }
+.muse-reply svg { flex:none; color:var(--muse-accent); }
+
+@media (prefers-reduced-motion:no-preference) {
+  .muse-question { animation:muse-ask var(--muse-cycle) ease-in-out infinite; }
+  .muse-thinking { animation:muse-think var(--muse-cycle) ease-in-out infinite; }
+  .muse-thinking > i { animation:muse-dot .9s ease-in-out infinite; }
+  .muse-thinking > i:nth-child(2) { animation-delay:.13s; }
+  .muse-thinking > i:last-child { animation-delay:.26s; }
+  .muse-reply { animation:muse-answer var(--muse-cycle) cubic-bezier(.22,.75,.28,1) infinite; }
+  .muse-answer-row { transition:transform .35s ease-out; }
+  .store-product:focus-within .muse-answer-row { transform:translateY(-3px); }
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .store-product:hover .muse-answer-row { transform:translateY(-3px); }
+}
+@keyframes muse-ask {
+  0%,100% { opacity:0; transform:translateY(4px); }
+  9%,93% { opacity:1; transform:none; }
+}
+@keyframes muse-think {
+  0%,8%,46%,100% { opacity:0; }
+  14%,39% { opacity:1; }
+}
+@keyframes muse-dot { 0%,65%,100% { transform:none; } 32% { transform:translateY(-3px); } }
+@keyframes muse-answer {
+  0%,43%,100% { opacity:0; transform:translateY(5px); }
+  55%,92% { opacity:1; transform:none; }
+}

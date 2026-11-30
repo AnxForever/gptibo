@@ -25,8 +25,11 @@
 .gemini-spark { position:absolute; color:#9181d4; font-size:22px; animation:gemini-twinkle 4s ease-in-out infinite; }
 .spark-one { left:19%; bottom:25%; }.spark-two { right:23%; top:20%; font-size:15px; animation-delay:-2s; }
 
-/* The new products use publisher artwork directly on the card. */
-.membership-logo-stage { display:grid; place-items:center; height:185px; flex:0 0 185px; margin-top:6px; }
+/* Each product illustration sits in the same space as the original plan deck. */
+.membership-artwork { display:grid; place-items:center; height:185px; flex:0 0 185px; margin-top:6px; }
+.membership-artwork[data-paused=true] *,
+.membership-artwork[data-paused=true] *::before,
+.membership-artwork[data-paused=true] *::after { animation-play-state:paused!important; }
 .official-product-logo { display:block; }
 .official-product-logo > img { display:block; width:100%; height:100%; object-fit:contain; }
 .official-product-logo > .logo-on-dark,.dark .official-product-logo > .logo-on-light { display:none; }
@@ -35,17 +38,13 @@
 .dark .official-logo-mask { background-color:#fff; }
 .official-logo-mask[data-brand=devin] { background-color:#0d0d09; }
 .dark .official-logo-mask[data-brand=devin] { background-color:#f2f2f2; }
-.membership-logo-stage > .official-product-logo { width:min(66%,196px); height:86px; }
-.membership-logo-stage > [data-brand=devin] { width:min(57%,162px); }
-.membership-logo-stage > [data-brand=notion] { width:76px; height:79px; }
-.membership-logo-stage > [data-brand=muse] { width:100px; height:100px; }
 .product-mark:has(> .official-product-logo[data-brand]) { background:none; box-shadow:none; }
 .product-mark > .official-product-logo { width:68%; height:68%; }
 /* The publisher's square symbol includes its own clear space. */
 .product-mark > .official-product-logo[data-brand=elevenlabs] { width:100%; height:100%; }
 
 .membership-product .store-action { transition:transform .2s,background .2s; }.membership-product .store-action:hover { transform:translateY(-2px); }
-.product-area > :is(.membership-scene,.membership-logo-stage) { margin:16px 0 22px; height:220px; flex-basis:220px; }
+.product-area > :is(.membership-scene,.membership-artwork) { margin:16px 0 22px; height:220px; flex-basis:220px; }
 .membership-purchase-note { margin:0 0 24px; padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:var(--panel-tint); color:var(--muted-foreground); white-space:pre-line; font-size:12px; line-height:1.8; }
 .product-mark.mark-duolingo { background:#f0f8e7; }
 .product-mark.mark-gemini { background:#f3f1fd; }

@@ -16,7 +16,7 @@ export default function AccountDeliveryEmail() {
           <Section style={{ background: '#f4f4f6', padding: '20px', borderRadius: '12px' }}><Text style={{ fontSize: '14px', lineHeight: '24px', whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontFamily: 'monospace' }}>__RECHARGE_DELIVERY_VALUE__</Text></Section>
           <Text style={{ fontSize: '14px', fontWeight: 600 }}>使用说明</Text><Text style={{ fontSize: '14px', lineHeight: '24px', whiteSpace: 'pre-line' }}>__RECHARGE_DELIVERY_INSTRUCTIONS__</Text>
           <Text style={{ fontSize: '12px', color: '#72757c', wordBreak: 'break-all' }}>订单号：__RECHARGE_DELIVERY_ORDER__</Text>
-          <Text style={{ fontSize: '13px', lineHeight: '22px' }}>请尽快登录并修改账号密码，超过页面写明的时限不再受理售后。如需帮助，请回到 <a href={emailBrand.orders}>我的订单</a>，通过原订单联系支持。邮件发出表示资料已交付，实际登录结果请自行核对。</Text>
+          <Text style={{ fontSize: '13px', lineHeight: '22px' }}>请尽快登录并核对账号状态；如需修改凭据，请先阅读交付说明。超过页面写明的时限不再受理售后。如需帮助，请回到 <a href={emailBrand.orders}>我的订单</a>，通过原订单联系支持。邮件发出表示资料已交付，实际登录结果请自行核对。</Text>
         </Section><Text style={{ wordBreak: 'break-all', fontSize: '11px', color: '#858790' }}>{emailBrand.name} · 独立服务商，此邮件仅用于商品交付，请勿直接回复。</Text>
       </Container>
     </Body></Html>

@@ -179,6 +179,47 @@ func TestParseCanbosoKeyFiles(t *testing.T) {
 	}
 }
 
+func TestCanbosoOrderForDeliveryReplaysCompletedPurchase(t *testing.T) {
+	var seenKey, seenProduct string
+	c := canbosoFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/api/v2/telegram-buyer/purchase" {
+			seenKey = r.Header.Get("Idempotency-Key")
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			seenProduct, _ = body["product_id"].(string)
+			_, _ = w.Write([]byte(`{"success":true,"order":{"orderCode":"ORDER1A2B","status":"completed","productId":"p1","quantity":1,"delivery":{"accounts":[{"user":"buyer@example.com","password":"pw123","verifyEmail":"SECRET"}]},"payment":{"amount":8.42,"currency":"USD"}}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"success":true,"orders":[{"orderCode":"ORDER1A2B","status":"completed","quantity":1,"payment":{"amount":8.42,"currency":"USD"}}]}`))
+	})
+	order, e := canbosoOrderForDelivery(context.Background(), c, "p1", "cbx_ORDERID01", CanbosoOrder{Code: "ORDER1A2B", Status: "completed"})
+	if e != nil {
+		t.Fatal(e)
+	}
+	if seenKey != "cbx_ORDERID01" || seenProduct != "p1" {
+		t.Fatal("recovery did not reuse the original idempotency key and product", seenKey, seenProduct)
+	}
+	if len(order.Delivery.Accounts) != 1 || order.Delivery.Accounts[0].VerifyEmail != "SECRET" {
+		t.Fatal("delivery not recovered", order.Delivery)
+	}
+}
+
+func TestCanbosoValueLabelsChatGPTTwoFactorSecret(t *testing.T) {
+	value, e := canbosoValueFor("chatgpt-plus-1m", CanbosoAccount{User: "buyer@example.com", VerifyEmail: "FIXTURE2FA"})
+	if e != nil || !strings.Contains(value, "2FA 密钥：FIXTURE2FA") || strings.Contains(value, "验证邮箱") {
+		t.Fatal("ChatGPT credential label wrong", value, e)
+	}
+}
+
+func TestCanbosoOrderForDeliveryRejectsDifferentReplayOrder(t *testing.T) {
+	c := canbosoFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"success":true,"order":{"orderCode":"ORDER9Z9Z","status":"completed","productId":"p1","quantity":1,"delivery":{"accounts":[{"user":"buyer@example.com"}]},"payment":{"amount":8.42,"currency":"USD"}}}`))
+	})
+	if _, e := canbosoOrderForDelivery(context.Background(), c, "p1", "cbx_ORDERID01", CanbosoOrder{Code: "ORDER1A2B", Status: "completed"}); e == nil {
+		t.Fatal("replay from another supplier order was accepted")
+	}
+}
+
 func TestCanbosoAccountResolution(t *testing.T) {
 	first := &CanbosoSupplier{Key: testCanbosoKey}
 	second := &CanbosoSupplier{Key: "tgb_ffffffffffffffffffffffffffffffffffffffff"}

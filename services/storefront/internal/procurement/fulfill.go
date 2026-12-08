@@ -6,7 +6,6 @@ import (
 	"errors"
 	"gptibo/storefront/internal/delivery"
 	"gptibo/storefront/internal/fault"
-	"gptibo/storefront/internal/orders"
 	"math"
 	"net/url"
 	"strings"
@@ -192,9 +191,9 @@ func (s *Service) delivery_supplier(ctx context.Context, p Purchase) error {
 }
 
 // canboso buys one account from the buyer-key shop. The purchase response is
-// the only place the credentials appear: the history endpoint reports status
-// only, so an order that is not completed at purchase time can never be
-// delivered automatically and is parked for an operator.
+// the only place the credentials appear. When the first response is pending,
+// the same idempotency key is replayed after the history endpoint reports
+// completion so the original delivery can be recovered without buying twice.
 func (s *Service) canboso(ctx context.Context, p Purchase) error {
 	if p.Product == nil {
 		return errors.New("missing canboso product")
@@ -216,34 +215,72 @@ func (s *Service) canboso(ctx context.Context, p Purchase) error {
 		if p, e = s.start(ctx, "canboso", p); e != nil {
 			return e
 		}
-		order, e := client.Purchase(ctx, *p.Product, p.Key)
-		if errors.Is(e, ErrRejected) || errors.Is(e, ErrCanbosoBalance) {
-			return s.reject(ctx, "canboso", p, "canboso-purchase-rejected", "供应商拒绝采购或钱包余额不足，请核对原订单售后")
-		}
-		if errors.Is(e, ErrCanbosoInventory) {
-			return s.deferCanboso(ctx, p, 60000)
-		}
-		if e != nil {
-			return e
-		}
-		if e = s.remember(ctx, "canboso", p, order.Code); e != nil {
-			return e
-		}
-		return s.settleCanboso(ctx, p, order, true)
+		return s.purchaseCanboso(ctx, client, p, false)
 	}
-	// A write may already have happened: only read from here on. Replaying the
-	// same idempotency key is safe but the history read costs nothing.
+	// A timed-out write may still have reached the supplier. Replay the frozen
+	// request with its original idempotency key; never start a second purchase.
 	if p.Supplier == nil {
-		return orders.Conflict()
+		return s.purchaseCanboso(ctx, client, p, true)
 	}
 	order, e := client.Order(ctx, *p.Supplier)
 	if errors.Is(e, ErrRejected) {
-		return s.deferCanboso(ctx, p, 60000)
+		return s.deferCanboso(ctx, p, canbosoRetryDelayMS)
 	}
 	if e != nil {
 		return e
 	}
+	// History intentionally omits credentials. Once it reports completion,
+	// replay the original purchase to recover the delivery; the idempotency key
+	// guarantees this returns the first order rather than charging again.
+	order, e = canbosoOrderForDelivery(ctx, client, *p.Product, p.Key, order)
+	if e != nil {
+		return e
+	}
+	if len(order.Delivery.Accounts) > 0 {
+		return s.settleCanboso(ctx, p, order, true)
+	}
 	return s.settleCanboso(ctx, p, order, false)
+}
+
+func (s *Service) purchaseCanboso(ctx context.Context, client *CanbosoSupplier, p Purchase, ambiguous bool) error {
+	order, e := client.Purchase(ctx, *p.Product, p.Key)
+	if errors.Is(e, ErrRejected) || errors.Is(e, ErrCanbosoBalance) {
+		// After an ambiguous write the original request may have succeeded and
+		// spent the wallet, so only an initial attempt may reject immediately.
+		if ambiguous {
+			return s.deferCanboso(ctx, p, canbosoAmbiguousRetryDelayMS)
+		}
+		return s.reject(ctx, "canboso", p, "canboso-purchase-rejected", "供应商拒绝采购或钱包余额不足，请核对原订单售后")
+	}
+	if errors.Is(e, ErrCanbosoInventory) {
+		return s.deferCanboso(ctx, p, canbosoRetryDelayMS)
+	}
+	if e != nil {
+		return e
+	}
+	if e = s.remember(ctx, "canboso", p, order.Code); e != nil {
+		return e
+	}
+	return s.settleCanboso(ctx, p, order, true)
+}
+
+const (
+	canbosoRetryDelayMS          int64 = 10000
+	canbosoAmbiguousRetryDelayMS int64 = 30000
+)
+
+func canbosoOrderForDelivery(ctx context.Context, client *CanbosoSupplier, product, key string, order CanbosoOrder) (CanbosoOrder, error) {
+	if order.Status == "completed" && len(order.Delivery.Accounts) == 0 {
+		replayed, e := client.Purchase(ctx, product, key)
+		if e != nil {
+			return CanbosoOrder{}, e
+		}
+		if replayed.Code != order.Code || (replayed.Quantity != 0 && replayed.Quantity != 1) {
+			return CanbosoOrder{}, errors.New("canboso replay order identity mismatch")
+		}
+		return replayed, nil
+	}
+	return order, nil
 }
 
 // deferCanboso parks the purchase until the next reconciliation pass.
@@ -253,16 +290,22 @@ func (s *Service) deferCanboso(ctx context.Context, p Purchase, delay int64) err
 }
 
 func (s *Service) settleCanboso(ctx context.Context, p Purchase, order CanbosoOrder, direct bool) error {
+	if p.Supplier != nil && *p.Supplier != order.Code {
+		return errors.New("canboso order identity mismatch")
+	}
+	if order.Quantity != 0 && order.Quantity != 1 {
+		return errors.New("canboso order quantity mismatch")
+	}
 	switch order.Status {
 	case "completed":
+		if len(order.Delivery.Accounts) == 0 {
+			return s.deferCanboso(ctx, p, canbosoRetryDelayMS)
+		}
 		if len(order.Delivery.Accounts) != 1 {
-			if !direct {
-				return s.deferCanboso(ctx, p, 3600000)
-			}
-			return errors.New("canboso delivery not ready")
+			return errors.New("canboso delivery quantity mismatch")
 		}
 	case "paid", "pending", "processing":
-		return s.deferCanboso(ctx, p, 600000)
+		return s.deferCanboso(ctx, p, canbosoRetryDelayMS)
 	case "cancelled", "refunded", "failed":
 		return s.reject(ctx, "canboso", p, "canboso-purchase-failed", "供应商确认采购失败或已退款，请通过原订单处理售后")
 	default:
@@ -271,7 +314,11 @@ func (s *Service) settleCanboso(ctx context.Context, p Purchase, order CanbosoOr
 	if order.Product != "" && *p.Product != order.Product {
 		return errors.New("canboso product mismatch")
 	}
-	value, e := canbosoValue(order.Delivery.Accounts[0])
+	// The third delivery field means different things per plan, so read the
+	// plan name to label it correctly for the buyer.
+	plan := ""
+	_ = s.Store.DB.QueryRow(ctx, `SELECT plan FROM orders WHERE id=$1`, p.ID).Scan(&plan)
+	value, e := canbosoValueFor(plan, order.Delivery.Accounts[0])
 	if e != nil {
 		return e
 	}

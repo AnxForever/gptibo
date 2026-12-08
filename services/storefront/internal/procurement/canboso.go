@@ -298,6 +298,14 @@ func validateCanboso(products []CanbosoProduct, id string, ceiling int64) error 
 // canbosoValue renders one delivered account as a single line: the delivery
 // validator rejects control characters, so no newlines are allowed.
 func canbosoValue(a CanbosoAccount) (string, error) {
+	return canbosoValueFor("", a)
+}
+
+// canbosoValueFor labels the third field per plan. The supplier's `verifyEmail`
+// slot carries a 2FA secret for the ChatGPT Plus VIP SKU but an email
+// verification link for other products, so the generic label would mislead
+// buyers on the account SKU.
+func canbosoValueFor(plan string, a CanbosoAccount) (string, error) {
 	user := strings.TrimSpace(a.User)
 	if user == "" || strings.ContainsAny(a.User+a.Password+a.VerifyEmail+a.ExpiryText, "\r\n\t") {
 		return "", errors.New("invalid canboso credentials")
@@ -307,7 +315,11 @@ func canbosoValue(a CanbosoAccount) (string, error) {
 		parts = append(parts, "密码："+p)
 	}
 	if v := strings.TrimSpace(a.VerifyEmail); v != "" {
-		parts = append(parts, "验证邮箱："+v)
+		label := "验证邮箱："
+		if plan == "chatgpt-plus-1m" {
+			label = "2FA 密钥："
+		}
+		parts = append(parts, label+v)
 	}
 	if v := strings.TrimSpace(a.ExpiryText); v != "" {
 		parts = append(parts, "到期："+v)

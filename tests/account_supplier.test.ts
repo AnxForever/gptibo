@@ -85,7 +85,7 @@ test('only verified live payment buys once and delivers private account by immut
   await fulfillGmail(s.env, order.id); await reconcileGmail(s.env)
   assert.equal(s.state.creates, 1); assert.equal(s.state.mails.length, 1)
   const publicData = await (await s.request('/api/orders/' + order.id, undefined, s.buyer)).json()
-  assert.doesNotMatch(JSON.stringify(publicData), /PRIVATE-PASSWORD|PRIVATE-2FA|cardNo|cards|api_base/)
+  assert.match(publicData.order.delivery.value, /PRIVATE-PASSWORD/); assert.doesNotMatch(JSON.stringify(publicData), /cardNo|cards|api_base/)
   assert.doesNotMatch(JSON.stringify(s.db.prepare('SELECT * FROM order_events').all()), /PRIVATE-PASSWORD|PRIVATE-2FA/)
   assert.equal((await s.request(`/api/admin/orders/${order.id}/account_supplier`, undefined, s.buyer)).status, 401)
   assert.equal((await s.request(`/api/admin/orders/${order.id}/account_supplier`, {}, s.admin, 'https://evil.test')).status, 403)

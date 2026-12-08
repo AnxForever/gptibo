@@ -15,6 +15,7 @@ import type { CheckoutProps } from './checkout'
 import { PaymentConfirmed, PaymentMessage } from './payment-feedback'
 import { membershipClaimUrl } from '../../shared/membership-claim'
 import { emailProduct } from '../../shared/email-products'
+import { orderPollingPeriod } from '@/lib/order-polling'
 import '@/styles/live-checkout.css'
 
 type Payment = { amountCents?: number; feeCents?: number; feeBps?: number; provider?: string; status: string; qr: string | null; expiresAt: number }
@@ -65,12 +66,13 @@ export function ManualCheckout({ order, open, onUpdated, onOrderUpdated, onOrder
     } catch (e) { setError(errorMessage(e)) }
     finally { locked.current = false; setBusy(false); if (!callbacks.current.onOrderUpdated) callbacks.current.onUpdated?.() }
   }
+  const pollPeriod = orderPollingPeriod([order], 'checkout')
   useEffect(() => {
     if (!open || paused || order.status === 'cancelled' || order.status === 'success') return
-    return visiblePolling(() => refresh(), 5000)
+    return visiblePolling(() => refresh(), pollPeriod)
     // Restart only when the order moves to a different stage.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, order.id, order.status, paused])
+  }, [open, order.id, order.status, paused, pollPeriod])
   const refreshButton = <Button variant="ghost" className="flow-refresh-action" disabled={busy || refreshDisabled} onClick={() => void refresh(payment ? 'query' : 'options')}><RefreshCw size={13} className={busy ? 'processing-spinner' : undefined} />{busy ? '正在核对…' : '刷新进度'}</Button>
   return <div className="checkout-body live-checkout" aria-busy={busy}>
     {xgift && <XAccount username={xgift.username} />}
@@ -95,7 +97,7 @@ export function ManualCheckout({ order, open, onUpdated, onOrderUpdated, onOrder
           <CopyButton variant={claimUrl ? 'outline' : 'default'} value={order.delivery.value} label={claimUrl ? '复制领取链接' : '复制' + deliveryLabel} />
         </div>
         {order.delivery.instructions && <p className="membership-delivery-instructions"><ShieldCheck size={14} aria-hidden="true" /><span>{order.delivery.instructions}</span></p>}
-        <p className="membership-delivery-mail"><Mail size={13} aria-hidden="true" /><span>{order.delivery.status === 'sent' ? '同一份资料已发送至' : '同一份资料正在同步发送至'} <strong>{order.customerEmail}</strong>，请妥善保管，勿转发他人。</span></p>
+        <p className="membership-delivery-mail"><Mail size={13} aria-hidden="true" /><span>{order.delivery.status === 'sent' ? '同一份资料已发送至' : order.delivery.status === 'unknown' ? '邮件发送状态待核对，请先保存页面资料，并查看' : '同一份资料正在同步发送至'} <strong>{order.customerEmail}</strong>，请妥善保管，勿转发他人。</span></p>
       </section>}
       {!xgift && !order.delivery?.value && order.status === 'success' && <PaymentMessage state="success" title={emailDelivery ? '商品已邮件发货' : '人工开通已完成'}>{emailDelivery ? <>发货邮件已提交邮件服务。请在 <strong>{order.customerEmail}</strong> 查收，并按邮件说明领取。若未收到，请联系支持核对。</> : '请前往 ChatGPT 查看订阅。'}</PaymentMessage>}
       {xgift && (order.status === 'session' || order.status === 'processing' || order.status === 'success' || order.status === 'failed') && <XRechargeStatus status={order.status} state={xgift.state} />}

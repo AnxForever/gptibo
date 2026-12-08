@@ -5,7 +5,7 @@ import { confirmedRefundLabel, type PlatformOrderStatus } from '../../shared/pla
 export const PLANS = [
   { id: 'x-premium-3m', productId: 'x-premium', name: 'Premium · 3 个月', price: 35, renewalOnly: false, subtitle: '三个月，探索更多。', description: '轻松开始，体验 Premium', features: ['无需账号密码', '付款前验证账号', '订单进度可查'] },
   { id: 'x-premium-6m', productId: 'x-premium', name: 'Premium · 6 个月', price: 55, renewalOnly: false, subtitle: '六个月，继续精彩。', description: '更长时间，持续探索', features: ['无需账号密码', '付款前验证账号', '订单进度可查'] },
-  { id: 'chatgpt-plus-1m', productId: 'chatgpt', name: 'Plus · 1 个月', price: 130, renewalOnly: false, subtitle: '现成的 Plus，登录即用。', description: 'ChatGPT Plus 1 个月 · 成品账号邮件交付', features: ['ChatGPT Plus 会员 1 个月', '成品账号 · 自动发货', '1 个月质保 · 收到后立即改密'] },
+  { id: 'chatgpt-plus-1m', productId: 'chatgpt', name: 'Plus · 1 个月', price: 130, renewalOnly: false, subtitle: '现成的 Plus，登录即用。', description: 'ChatGPT Plus 1 个月 · 成品账号邮件交付', features: ['ChatGPT Plus 会员 1 个月', '成品账号 · 自动发货', '1 个月质保 · 支持 Codex（自备手机号）'] },
   { id: 'codex-sms-once', productId: 'codex-sms', name: '单次接码', price: 10, renewalOnly: false, subtitle: '一次接码，清楚明了。', description: '接收一次短信验证码', features: ['按次购买', '订单内查看验证码', '无需提交 Session'] },
   { id: 'gemini-plus-6m', productId: 'gemini', name: '12 个月会员', price: 13.9, renewalOnly: false, subtitle: '让灵感，多一点时间。', description: '12 个月会员 · 账号资料邮件交付', features: ['12 个月会员', '账号资料邮件交付', '自动发货 · 订单页可查看'] },
   { id: 'duolingo-12m', productId: 'duolingo', name: '1 年会员', price: 19.9, renewalOnly: false, subtitle: '和 Duo 一起，把学习继续。', description: '1 年会员 · 兑换 CDK 邮件交付', features: ['1 年会员', '邮件兑换 CDK', '自动发货 · 订单页可领取'] },

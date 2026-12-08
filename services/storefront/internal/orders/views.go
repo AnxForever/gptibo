@@ -158,7 +158,11 @@ func (s Service) renderView(o Order, admin bool, related viewRelations) (map[str
 		if len(n) > 0 {
 			value["automatic"] = true
 		}
-		if len(n) > 0 && n[0]["state"] == "purchased" && len(d) > 0 && o.Mode == "live" && o.Test == 0 && o.Payment == "paid" && o.Hold == 0 && o.Refunded == 0 && o.Blocked == 0 {
+		// A staff-delivered order keeps no procurement row, so the buyer must
+		// see the credentials as soon as the delivery mail is sent. Automatic
+		// orders keep the purchase-row gate as a second path.
+		delivered := len(d) > 0 && (d[0]["status"] == "sent" || (len(n) > 0 && n[0]["state"] == "purchased"))
+		if delivered && o.Mode == "live" && o.Test == 0 && o.Payment == "paid" && o.Hold == 0 && o.Refunded == 0 && o.Blocked == 0 {
 			value["value"] = d[0]["value"]
 			value["instructions"] = d[0]["instructions"]
 		}

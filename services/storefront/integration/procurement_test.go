@@ -155,6 +155,83 @@ func TestProcurementRecoversOriginalPurchaseAndFreezesDelivery(t *testing.T) {
 		})
 	}
 }
+func TestCanbosoImmediateRecoveryAndDelivery(t *testing.T) {
+	for _, scenario := range []string{"ambiguous-write", "completed-without-credentials"} {
+		t.Run(scenario, func(t *testing.T) {
+			owner, app, a, _, _ := identityFixture(t)
+			sender := &frozenMail{}
+			client, _ := procurement.NewCanbosoSupplier("https://canboso.example.test", "tgb_0123456789abcdef0123456789abcdef01234567")
+			posts, histories := 0, 0
+			var keys, bodies []string
+			client.HTTP.Transport = rechargeTransport(func(r *http.Request) (*http.Response, error) {
+				var data any
+				switch r.URL.Path {
+				case "/api/v2/telegram-buyer/products":
+					data = map[string]any{"success": true, "products": []any{map[string]any{"productId": "p1", "name": "ChatGPT Plus", "productType": "account", "price": map[string]any{"amount": 8.42, "currency": "USD"}, "availability": map[string]any{"available": 10}}}}
+				case "/api/v2/telegram-buyer/purchase":
+					posts++
+					raw, _ := io.ReadAll(r.Body)
+					keys = append(keys, r.Header.Get("Idempotency-Key"))
+					bodies = append(bodies, string(raw))
+					if scenario == "ambiguous-write" && posts == 1 {
+						return nil, errors.New("timeout after supplier accepted purchase")
+					}
+					empty := scenario == "completed-without-credentials" && posts == 1
+					data = map[string]any{"success": true, "order": map[string]any{"orderCode": "ORDERA1B2", "status": "completed", "productId": "p1", "quantity": 1, "payment": map[string]any{"amount": 8.42, "currency": "USD"}, "delivery": map[string]any{"accounts": []any{map[string]any{"user": "buyer@example.test", "password": "fixture-password", "verifyEmail": "FIXTURE2FA"}}}}}
+					if empty {
+						data = map[string]any{"success": true, "order": map[string]any{"orderCode": "ORDERA1B2", "status": "completed", "productId": "p1", "quantity": 1, "payment": map[string]any{"amount": 8.42, "currency": "USD"}, "delivery": map[string]any{"accounts": []any{}}}}
+					}
+				case "/api/v2/telegram-buyer/orders":
+					histories++
+					data = map[string]any{"success": true, "orders": []any{map[string]any{"orderCode": "ORDERA1B2", "status": "completed", "quantity": 1, "payment": map[string]any{"amount": 8.42, "currency": "USD"}}}}
+				default:
+					t.Fatal("unexpected supplier path", r.URL.Path)
+				}
+				b, _ := json.Marshal(data)
+				return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(b)))}, nil
+			})
+			service := &procurement.Service{Store: app, Auth: a, Delivery: delivery.Service{Store: app, Sender: sender, Origin: testOrigin}, Canboso: client, CanbosoEnabled: true, CanbosoFX: 6.7, EmailEnabled: true, PaymentReady: true}
+			execSQL(t, owner, `INSERT INTO catalog_plans(id,product_id,name,price_cents,enabled,delivery_kind,delivery_instructions,supplier,supplier_product,supplier_ceiling_cents,supplier_account) VALUES('chatgpt-plus-1m','chatgpt','Plus',13000,true,'cdk','领取说明','canboso','p1',900,'')`)
+			h := httpapi.Router(app, "fixture", slog.New(slog.NewTextHandler(io.Discard, nil)), httpapi.Options{Origin: testOrigin, Auth: a, MailSender: sender, Procurement: service})
+			buyer := &http.Cookie{Name: "__Host-sf_buyer", Value: security.Token()}
+			out := object(t, request(h, "POST", "/api/orders", map[string]any{"plan": "chatgpt-plus-1m", "email": "buyer@example.test", "key": security.ID(), "expectedPrice": 13000}, buyer), 201)["order"].(map[string]any)
+			id := out["id"].(string)
+			execSQL(t, owner, `UPDATE orders SET payment_status='paid',status='session' WHERE id=$1`, id)
+			if scenario == "ambiguous-write" {
+				if e := service.Fulfill(context.Background(), id); e == nil || posts != 1 {
+					t.Fatal("ambiguous purchase not preserved", e)
+				}
+				execSQL(t, owner, `UPDATE canboso_orders SET next_check_at=0 WHERE order_id=$1`, id)
+			} else if e := service.Fulfill(context.Background(), id); e != nil || posts != 1 {
+				t.Fatal("empty completed delivery did not defer", e)
+			}
+			execSQL(t, owner, `UPDATE canboso_orders SET next_check_at=0 WHERE order_id=$1`, id)
+			if e := service.Fulfill(context.Background(), id); e != nil {
+				t.Fatal("recovery failed", e)
+			}
+			if posts != 2 || keys[0] != keys[1] || bodies[0] != bodies[1] {
+				t.Fatal("recovery changed the original purchase", posts, keys, bodies)
+			}
+			if scenario == "completed-without-credentials" && histories != 1 {
+				t.Fatal("completed history was not queried", histories)
+			}
+			o, e := orders.Get(context.Background(), app.DB, id, nil, false)
+			if e != nil || o.Status != "success" || len(sender.bodies) != 1 {
+				t.Fatal("delivery did not complete once", e, o.Status, len(sender.bodies))
+			}
+			view := object(t, request(h, "GET", "/api/orders/"+id, nil, buyer), 200)["order"].(map[string]any)
+			delivery := view["delivery"].(map[string]any)
+			if !strings.Contains(delivery["value"].(string), "2FA 密钥：FIXTURE2FA") || !strings.Contains(sender.bodies[0], "FIXTURE2FA") {
+				t.Fatal("page and mail did not receive the same credentials", delivery, sender.bodies)
+			}
+			var usd, cost int64
+			if e = owner.DB.QueryRow(context.Background(), `SELECT actual_usd_cents,actual_cost_cents FROM canboso_orders WHERE order_id=$1`, id).Scan(&usd, &cost); e != nil || usd != 842 || cost != 5641 {
+				t.Fatal("wrong settled cost", usd, cost, e)
+			}
+		})
+	}
+}
+
 func TestDeliverySupplierReceiptRecoveryRequiresExactRejectedAttempt(t *testing.T) {
 	owner, app, a, h, authMail := identityFixture(t)
 	admin := login(t, h, authMail, "admin", "")

@@ -238,7 +238,7 @@ func run(logger *slog.Logger) error {
 		if len(xgiftService.Clients) > 0 {
 			jobs = append(jobs, worker.Job{Name: "xgift", Wake: true, Interval: 5 * time.Second, Timeout: 4 * time.Minute, Run: xgiftService.Reconcile})
 		}
-		if procurementService.AccountSupplier != nil || procurementService.DeliverySupplier != nil {
+		if procurementService.AccountSupplier != nil || procurementService.DeliverySupplier != nil || procurementService.CanbosoEnabled {
 			jobs = append(jobs, worker.Job{Name: "procurement", Wake: true, Interval: 5 * time.Second, Timeout: 4 * time.Minute, Run: procurementService.Reconcile})
 		}
 		if rechargeService != nil {

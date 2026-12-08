@@ -15,8 +15,8 @@ export function emailCheckoutEnabled(env: Env) {
 export async function emailDeliverySummary(env: Env, order: Order): Promise<DeliverySummary | undefined> {
   const product = emailProduct(order.plan); if (!product) return undefined
   const row = await find(env, order.id)
-  const automatic = await env.INTEREST_DB.prepare('SELECT state FROM delivery_supplier_orders WHERE order_id=?').bind(order.id).first<{ state: string }>()
-  const visible = automatic?.state === 'purchased' && row && order.mode === 'live' && !order.is_test && order.payment_status === 'paid' && !order.refund_hold && !order.refunded_cents && !order.redemption_blocked
+  const automatic = await env.INTEREST_DB.prepare('SELECT state FROM delivery_supplier_orders WHERE order_id=? UNION ALL SELECT state FROM canboso_orders WHERE order_id=?').bind(order.id, order.id).first<{ state: string }>()
+  const visible = row && (automatic?.state === 'purchased' || row.status === 'sent') && order.mode === 'live' && !order.is_test && order.payment_status === 'paid' && !order.refund_hold && !order.refunded_cents && !order.redemption_blocked
   return { kind: product.kind, status: row?.status ?? 'waiting', sentAt: row?.sent_at ?? null, ...(automatic ? { automatic: true } : {}), ...(visible ? { value: row.value, instructions: row.instructions } : {}) }
 }
 export function validateValue(kind: 'link' | 'cdk', input: unknown) {
@@ -79,7 +79,7 @@ export async function emailDeliveryRoute(request: Request, env: Env, order: Orde
   if (!env.RESEND_API_KEY || !env.RESEND_FROM) throw new ApiError('邮件服务尚未配置。', 503)
   if (data.orderVersion !== order.version || data.version !== (row?.version ?? -1)) throw new ApiError('发货资料或订单已更新，请刷新。', 409)
   if (data.action === 'save') {
-    if (await env.INTEREST_DB.prepare('SELECT order_id FROM delivery_supplier_orders WHERE order_id=?').bind(order.id).first()) throw new ApiError('商品由原采购单自动交付，不能替换发货资料。', 409)
+    if (await env.INTEREST_DB.prepare('SELECT order_id FROM delivery_supplier_orders WHERE order_id=? UNION ALL SELECT order_id FROM canboso_orders WHERE order_id=?').bind(order.id, order.id).first()) throw new ApiError('商品由原采购单自动交付，不能替换发货资料。', 409)
     if (order.plan === 'gmail-account') throw new ApiError('Gmail 账号由原采购单自动生成，不能手动替换。', 409)
     if (row && row.status !== 'draft') throw new ApiError('邮件已开始发送，不能替换原发货内容。', 409)
     const value = validateValue(product.kind, data.value)

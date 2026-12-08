@@ -28,6 +28,7 @@ import { invoiceRoutes } from './invoices.ts'
 import { publicAnnouncement } from './announcements.ts'
 import { rechargeReminderPreview } from './recharge-reminders.ts'
 import { adminGmailOrder, confirmGmailNotPurchased, fulfillGmail, gmailCheckoutEnabled, gmailProductsRoute, gmailSnapshot, gmailSnapshotStatement } from './account_supplier/service.ts'
+import { canbosoCheckoutEnabled, canbosoSnapshot, canbosoSnapshotStatement, fulfillCanboso } from './canboso/service.ts'
 
 type Plan = { delivery_instructions: string; partner_enabled: number; stock: number | null; id: string; product_id: string; name: string; price_cents: number; enabled: number; renewal_only: number; version: number }
 type OrderPartnerSource = { id: string; slug: string; name: string; email: string; wechat: string; qq: string }
@@ -43,7 +44,7 @@ const customerOrder = async (env: Env, o: Order, contacts = new Map<string, Prom
   contacts.set(owner, settings)
   const [support, fulfillment] = await Promise.all([settings, rechargeSummary(env, o)])
   if (fulfillment) Object.assign(fulfillment, { syncError })
-  return { ...publicOrder(o), xgift: await xgiftSummary(env, o), manualFulfillment: isLegacyManualOrder(o, Boolean(fulfillment)) || Boolean(emailProduct(o.plan)), delivery: await emailDeliverySummary(env, o), supportContacts: support.contacts, refundHold: !!o.refund_hold || !!fulfillment?.financialHold, fulfillment }
+  return { ...publicOrder(o), xgift: await xgiftSummary(env, o), manualFulfillment: isLegacyManualOrder(o, Boolean(fulfillment)) || (Boolean(emailProduct(o.plan)) && !o.procurement_kind), delivery: await emailDeliverySummary(env, o), supportContacts: support.contacts, refundHold: !!o.refund_hold || !!fulfillment?.financialHold, fulfillment }
 }
 async function orderPartnerSource(env: Env, order: Order): Promise<OrderPartnerSource | null> {
   if (!order.partner_id) return null
@@ -92,7 +93,7 @@ export async function commerce(request: Request, env: Env): Promise<Response> {
       const partner = await resolvePartner(env, url.searchParams.get('partner'))
       const live = supplierCheckoutEnabled(env)
       const testing = env.ORDER_TESTING_ENABLED === 'true'
-      const email = emailCheckoutEnabled(env), gmail = gmailCheckoutEnabled(env), delivery_supplier = delivery_supplierCheckoutEnabled(env)
+      const email = emailCheckoutEnabled(env), gmail = gmailCheckoutEnabled(env), delivery_supplier = delivery_supplierCheckoutEnabled(env), canboso = canbosoCheckoutEnabled(env)
       const mapped = live ? productMap(env) : {}
       const [catalog, support, announcement] = await Promise.all([
         partner ? partnerCatalog(env, partner) : plans(env).then(plans => ({ plans })),
@@ -101,9 +102,9 @@ export async function commerce(request: Request, env: Env): Promise<Response> {
       ])
       // Storefront prices are configured retail prices, independent of supplier latency.
       const offers = (catalog.plans as Plan[]).map(plan => ({ ...plan, enabled: plan.enabled && (
-        isXGiftPlan(plan.id) ? xgiftCheckoutEnabled(env) : plan.id === 'gmail-account' ? gmail : isDeliverySupplierPlan(plan.id) ? delivery_supplier : emailProduct(plan.id) ? email : testing || (live && Boolean(mapped[plan.id]))
+        isXGiftPlan(plan.id) ? xgiftCheckoutEnabled(env) : plan.id === 'gmail-account' ? gmail : isDeliverySupplierPlan(plan.id) ? delivery_supplier : plan.id === 'chatgpt-plus-1m' ? canboso : emailProduct(plan.id) ? email : testing || (live && Boolean(mapped[plan.id]))
       ) ? 1 : 0 }))
-      return json({ ...catalog, supportContacts: support.contacts, announcement, plans: offers, mode: live ? 'live' : 'demo', checkoutEnabled: testing || live || email || xgiftCheckoutEnabled(env), testingEnabled: testing }, 200, { 'Server-Timing': `catalog;dur=${(performance.now() - started).toFixed(1)}` })
+      return json({ ...catalog, supportContacts: support.contacts, announcement, plans: offers, mode: live ? 'live' : 'demo', checkoutEnabled: testing || live || email || canboso || xgiftCheckoutEnabled(env), testingEnabled: testing }, 200, { 'Server-Timing': `catalog;dur=${(performance.now() - started).toFixed(1)}` })
     }
     if (path === '/api/orders/client' && method === 'POST') {
       await body(request)
@@ -126,6 +127,7 @@ export async function commerce(request: Request, env: Env): Promise<Response> {
       const settled = await Promise.all(rows.map(async row => {
         let current = await settle(env, row)
         if (isXGiftPlan(row.plan) && synced++ < 5) { await fulfillXGift(env, row.id); current = await getOrder(env, row.id) }
+        if (row.procurement_kind === 'canboso' && synced++ < 5) { try { await fulfillCanboso(env, row.id); current = await getOrder(env, row.id) } catch { syncErrors.add(row.id) /* Keep the last confirmed state while the supplier is unavailable. */ } }
         if (row.mode === 'live' && ['pending','processing'].includes(row.status) && synced++ < 5) {
           try { current = await syncRechargeOrder(env, current) } catch { syncErrors.add(row.id) /* Keep last confirmed state on a provider outage. */ }
         }
@@ -148,7 +150,7 @@ export async function commerce(request: Request, env: Env): Promise<Response> {
         return json({ order: await customerOrder(env, existing) })
       }
       const emailDelivery = Boolean(emailProduct(data.plan))
-      const live = isXGiftPlan(data.plan) ? xgiftCheckoutEnabled(env) : data.plan === 'gmail-account' ? gmailCheckoutEnabled(env) : isDeliverySupplierPlan(data.plan) ? delivery_supplierCheckoutEnabled(env) : emailDelivery ? emailCheckoutEnabled(env) : supplierCheckoutEnabled(env)
+      const live = isXGiftPlan(data.plan) ? xgiftCheckoutEnabled(env) : data.plan === 'gmail-account' ? gmailCheckoutEnabled(env) : isDeliverySupplierPlan(data.plan) ? delivery_supplierCheckoutEnabled(env) : data.plan === 'chatgpt-plus-1m' ? canbosoCheckoutEnabled(env) : emailDelivery ? emailCheckoutEnabled(env) : supplierCheckoutEnabled(env)
       if (emailDelivery && !live) throw new ApiError('邮件交付商品暂未开放购买。', 409)
       if (env.ORDER_TESTING_ENABLED !== 'true' && !live) throw new ApiError('该服务暂未开放购买，请稍后再来。', 409)
       const plan = await env.INTEREST_DB.prepare('SELECT * FROM catalog_plans WHERE id=? AND enabled=1').bind(data.plan).first<Plan>()
@@ -161,6 +163,7 @@ export async function commerce(request: Request, env: Env): Promise<Response> {
       const price = offer?.price_cents ?? plan.price_cents
       const snapshot = live && !emailDelivery && !isXGiftPlan(plan.id) ? await supplierSnapshot(env, plan.id, price, offer?.cost_cents) : null
       const delivery_supplier = isDeliverySupplierPlan(plan.id) ? await delivery_supplierSnapshot(env, plan.id, price, offer?.cost_cents, plan.delivery_instructions) : null
+      const canboso = plan.id === 'chatgpt-plus-1m' ? await canbosoSnapshot(env, plan.id, price, offer?.cost_cents, plan.delivery_instructions) : null
       const gmail = plan.id === 'gmail-account' ? await gmailSnapshot(env, price, offer?.cost_cents, plan.delivery_instructions) : null
       const xgift = isXGiftPlan(plan.id) ? await xgiftSnapshot(env, ownerHash, data) : null
       const id = 'YMX-' + crypto.randomUUID().replaceAll('-', '').toUpperCase(); const eventId = crypto.randomUUID(); const now = Date.now()
@@ -171,6 +174,7 @@ export async function commerce(request: Request, env: Env): Promise<Response> {
           .bind(id, ownerHash, data.key, now, now, eventId, email, plan.id, plan.version),
         env.INTEREST_DB.prepare('UPDATE orders SET purchase_note=(SELECT purchase_note FROM catalog_plans WHERE id=orders.plan) WHERE id=?').bind(id),
         ...(live ? [env.INTEREST_DB.prepare("UPDATE orders SET mode='live' WHERE id=? AND payment_status='unpaid'").bind(id)] : []),
+        ...(canboso ? [env.INTEREST_DB.prepare("UPDATE orders SET procurement_kind='canboso' WHERE id=?").bind(id), canbosoSnapshotStatement(env, id, canboso)] : []),
         ...(xgift ? [await xgiftSnapshotStatement(env, id, xgift)] : []),
         ...(snapshot ? [snapshotStatement(env, id, snapshot, price)] : []),
         ...(gmail ? [gmailSnapshotStatement(env, id, gmail)] : []),
@@ -199,6 +203,7 @@ export async function commerce(request: Request, env: Env): Promise<Response> {
         o = await settle(env, o)
         if (isXGiftPlan(o.plan)) { await fulfillXGift(env, o.id); o = await getOrder(env, o.id) }
         let syncError = false
+        if (o.procurement_kind === 'canboso') { try { await fulfillCanboso(env, o.id); o = await getOrder(env, o.id) } catch { syncError = true /* Keep the last confirmed state while the supplier is unavailable. */ } }
         try { o = await syncRechargeOrder(env, o) } catch { syncError = true /* Never replace a confirmed result with a network failure. */ }
         return json({ order: await customerOrder(env, o, undefined, syncError) })
       }

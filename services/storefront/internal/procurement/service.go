@@ -698,11 +698,16 @@ func (s *Service) Reconcile(ctx context.Context) error {
 		if (kind == "gmail" && s.AccountSupplier == nil) || (kind == "delivery_supplier" && s.DeliverySupplier == nil) || (kind == "canboso" && !s.canbosoReady()) {
 			continue
 		}
-		extra := ""
+		extra, limit := "", "10"
 		if kind == "delivery_supplier" || kind == "canboso" {
 			extra = " AND p.next_check_at<=$1"
 		}
-		rows, e := orders.Rows(ctx, s.Store.DB, `SELECT p.order_id FROM `+table(kind)+` p JOIN orders o ON o.id=p.order_id WHERE p.state<>'rejected' AND p.lease_until<=$1`+extra+` AND o.mode='live' AND o.is_test=0 AND o.payment_status='paid' AND o.refund_hold=0 AND o.refunded_cents=0 AND o.redemption_blocked=0 AND o.status IN('session','processing') ORDER BY p.updated_at LIMIT 10`, time.Now().UnixMilli())
+		if kind == "canboso" {
+			// History plus an idempotent recovery replay must stay below the
+			// supplier's per-key request limit during a pending burst.
+			limit = "4"
+		}
+		rows, e := orders.Rows(ctx, s.Store.DB, `SELECT p.order_id FROM `+table(kind)+` p JOIN orders o ON o.id=p.order_id WHERE p.state<>'rejected' AND p.lease_until<=$1`+extra+` AND o.mode='live' AND o.is_test=0 AND o.payment_status='paid' AND o.refund_hold=0 AND o.refunded_cents=0 AND o.redemption_blocked=0 AND o.status IN('session','processing') ORDER BY p.updated_at LIMIT `+limit, time.Now().UnixMilli())
 		if e != nil {
 			return e
 		}

@@ -8,6 +8,7 @@ import { storefrontShopSlug } from './storefront-routing'
 import type { SupportContacts } from '../../shared/support-contacts'
 import type { AnnouncementSettings } from '../../shared/announcements'
 import { readStoreResources } from './store-reads'
+import { orderPollingPeriod } from './order-polling'
 
 export type ServerOrder = DemoOrder & { supportsWarranty?: boolean; paymentSummary?: { amountCents: number; feeCents: number; feeBps: number; refundedFeeCents: number } | null; xgift?: { username: string; state: string; receipt: string | null; failureCode: string | null; message: string } | null; delivery?: DeliverySummary; purchaseNote?: string; manualFulfillment?: boolean; isTest?: boolean; version: number; mode: 'demo' | 'live'; paymentStatus: string; planName: string; partnerName?: string; settlementStatus?: 'pending' | 'paid' | null; partnerSource?: { id: string; slug: string; name: string; email: string; wechat: string; qq: string } | null; supportContacts?: SupportContacts; updatedAt: number; fulfillment?: { precheckRequired?: boolean; syncError?: boolean; financialHold?: boolean; paymentUrl: string | null; paymentQr?: string | null; paymentKind?: 'qr' | 'link' | null; expiresAt: number | null; paymentExpired?: boolean; rechargeStatus: string | null; failureCode?: string | null; errorCategory?: string | null; resultCode?: string | null; progressStage?: string | null; progressVersion?: number; progressUpdatedAt?: number | null; attemptNo?: number | null; retryKey: string | null; retryMode: 'session' | 'access_token' | null; canSubmit: boolean; message: string | null; accountEmailMasked: string | null; finishedAt: number | null } }
 const shopSlug = storefrontShopSlug(location.pathname)
@@ -39,7 +40,7 @@ export function useStore(page: string) {
   const fetching = useRef<number | undefined>(undefined)
   const generation = useRef(0)
   const retryCreate = useRef<{ plan: PlanId; price: number; email: string; username?: string; couponCode?: string; key: string } | undefined>(undefined)
-  const pollingPeriod = orders.some(o => o.mode === 'live' && ['pending','processing'].includes(o.status)) ? orders.some(o => o.mode === 'live' && ['pending','processing'].includes(o.status) && pollingClock - (o.startedAt ?? o.createdAt) < 120000) ? 5000 : 15000 : orders.some(o => o.status === 'processing') ? 1500 : page === 'orders' ? 15000 : 30000
+  const pollingPeriod = orderPollingPeriod(orders, page, pollingClock)
   const refresh = useCallback(async (force = false) => {
     if (mutation.current || (fetching.current !== undefined && !force)) return
     if (force) generation.current++

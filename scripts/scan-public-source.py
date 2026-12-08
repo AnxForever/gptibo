@@ -16,7 +16,8 @@ PUBLIC_HOSTS = {
     'api.cloudflare.com', 'challenges.cloudflare.com', 'developers.cloudflare.com',
     'api.resend.com', 'api.telegram.org', 'open.feishu.cn', 't.me',
     'openapi.alipay.com', 'openapi-sandbox.dl.alipaydev.com', 'qr.alipay.com',
-    'chatgpt.com', 'api.openai.com', 'cdn.auth0.com',
+    # Public TOTP helper linked only in delivery instructions, never called by runtime code.
+    'chatgpt.com', 'api.openai.com', 'cdn.auth0.com', '2fa.page',
     'github.com', 'raw.githubusercontent.com', 'registry.npmjs.org',
     'www.w3.org', 'www.apache.org', 'ui.shadcn.com', 'transitions.dev', 'vite.dev',
     'www.duolingo.com', 'www.duolingo.cn', 'd35aaqx5ub95lt.cloudfront.net',

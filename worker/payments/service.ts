@@ -8,12 +8,12 @@ import { fulfillGmail, gmailCheckoutEnabled } from '../account_supplier/service.
 import { canbosoCheckoutEnabled, fulfillCanboso } from '../canboso/service.ts'
 import { ApiError, body, json, type Env } from '../platform.ts'
 import { getOrder, type Order } from '../order-state.ts'
-import { paymentProvider } from './providers.ts'
+import { defaultPaymentProvider, paymentConfigured, paymentMethods, paymentProvider, providerForMethod } from './providers.ts'
 import type { PaymentOrder, PaymentResult, PaymentProvider } from './types.ts'
 
 export type Payment = { order_id: string; provider: string; account: string; amount_cents: number; state: 'pending' | 'paid' | 'closed'; trade_no: string | null; qr: string | null; expires_at: number; lease_token: string | null; lease_until: number; notified_at: number | null }
 export const findPayment = (env: Env, id: string) => env.INTEREST_DB.prepare('SELECT * FROM payments WHERE order_id=?').bind(id).first<Payment>()
-const details = (p: Payment, o: Order): PaymentOrder => ({ id: p.order_id, amountCents: p.amount_cents, subject: o.is_test ? 'Anx · 支付联调测试（不交付商品）' : `Anx · ${emailProduct(o.plan)?.name ?? (isXGiftPlan(o.plan) ? o.plan_name : o.plan === 'codex-sms-once' ? 'Codex 接码' : 'ChatGPT ' + o.plan_name)}`, expiresAt: p.expires_at })
+const details = (p: Payment, o: Order, clientIp?: string): PaymentOrder => ({ id: p.order_id, amountCents: p.amount_cents, subject: o.is_test ? 'Anx · 支付联调测试（不交付商品）' : `Anx · ${emailProduct(o.plan)?.name ?? (isXGiftPlan(o.plan) ? o.plan_name : o.plan === 'codex-sms-once' ? 'Codex 接码' : 'ChatGPT ' + o.plan_name)}`, expiresAt: p.expires_at, tradeNo: p.trade_no ?? undefined, clientIp })
 function providerFor(env: Env, p: Payment) {
   const provider = paymentProvider(env, p.provider)
   if (provider.account !== p.account) throw new ApiError('支付商户配置已变化，请恢复该订单原渠道配置后处理。', 503)
@@ -65,7 +65,7 @@ async function locked<T>(env: Env, p: Payment, work: () => Promise<T>) {
   catch (e) {
     // Adapter messages are fixed strings. Never log requests, gateway bodies,
     // credentials, QR values, database errors or arbitrary exception messages.
-    const allowed = ['Alipay gateway unavailable', 'Alipay response malformed', 'Alipay response signature invalid', 'Alipay response object mismatch', 'Alipay precreate rejected', 'Invalid Alipay QR URL', 'Alipay query rejected', 'Alipay refund rejected', 'Alipay refund query rejected']
+    const allowed = ['Alipay gateway unavailable', 'Alipay response malformed', 'Alipay response signature invalid', 'Alipay response object mismatch', 'Alipay precreate rejected', 'Invalid Alipay QR URL', 'Alipay query rejected', 'Alipay refund rejected', 'Alipay refund query rejected', 'Invalid gateway configuration', 'Gateway unavailable', 'Gateway request rejected', 'Gateway result unconfirmed', 'Gateway requires a valid client IP', 'Gateway cashier trade not verified', 'Invalid gateway cashier URL', 'Gateway payment identity mismatch', 'Gateway query identity mismatch', 'Gateway original payment not verified', 'Invalid gateway refund', 'Gateway refund requires manual reconciliation', 'Invalid gateway notification', 'Duplicate gateway notification field', 'Invalid gateway notification signature or status']
     console.warn('payment-operation-failed', e instanceof Error && allowed.includes(e.message) ? e.message : 'internal')
     throw e
   }
@@ -93,15 +93,18 @@ async function sync(env: Env, p: Payment, o: Order, close: boolean) {
 export async function paymentAction(request: Request, env: Env, order: Order, adminTest = false) {
   if (request.method !== 'POST') throw new ApiError('请通过订单发起支付操作。', 405)
   const data = await body(request)
-  if (!['create', 'query', 'close'].includes(String(data.action))) throw new ApiError('支付操作无效。')
+  if (!['options', 'create', 'query', 'close'].includes(String(data.action))) throw new ApiError('支付操作无效。')
+  if (data.action === 'options') return json({ payment: null, methods: paymentMethods(env) })
   if (order.redemption_blocked && data.action === 'create') throw new ApiError('本订单已禁止再次兑换，请联系支持。', 409)
   if (order.mode !== 'live') throw new ApiError('历史测试记录不能发起收款。', 409)
-  const canCreate = (isXGiftPlan(order.plan) ? xgiftCheckoutEnabled(env) : order.plan === 'gmail-account' ? gmailCheckoutEnabled(env) : isDeliverySupplierPlan(order.plan) ? delivery_supplierCheckoutEnabled(env) : order.procurement_kind === 'canboso' ? canbosoCheckoutEnabled(env) : emailProduct(order.plan) ? emailCheckoutEnabled(env) : env.PAYMENT_CHECKOUT_ENABLED === 'true') || (adminTest && order.is_test === 1 && order.price_cents === 1 && !order.partner_id && env.PAYMENT_TEST_ENABLED === 'true')
+  const canCreate = (isXGiftPlan(order.plan) ? xgiftCheckoutEnabled(env) : order.plan === 'gmail-account' ? gmailCheckoutEnabled(env) : isDeliverySupplierPlan(order.plan) ? delivery_supplierCheckoutEnabled(env) : order.procurement_kind === 'canboso' ? canbosoCheckoutEnabled(env) : emailProduct(order.plan) ? emailCheckoutEnabled(env) : env.PAYMENT_CHECKOUT_ENABLED === 'true' && paymentConfigured(env)) || (adminTest && order.is_test === 1 && order.price_cents === 1 && !order.partner_id && env.PAYMENT_TEST_ENABLED === 'true')
   if (!(await env.INTEREST_LIMITER.limit({ key: 'payment:' + order.owner_hash })).success) throw new ApiError('操作较频繁，请稍后再试。', 429)
   let payment = await findPayment(env, order.id)
+  const selectedProvider = data.action === 'create' ? (typeof data.method === 'string' && data.method ? providerForMethod(env, data.method) : defaultPaymentProvider(env)) : null
+  if (payment && selectedProvider && payment.provider !== selectedProvider) throw new ApiError('该订单已使用其他支付方式，请刷新后继续。', 409)
   if (!payment && data.action === 'create') {
     if (!canCreate) throw new ApiError('真实收款尚未开放。', 503)
-    const provider = paymentProvider(env, emailProduct(order.plan) || isXGiftPlan(order.plan) ? 'alipay' : env.PAYMENT_PROVIDER ?? '')
+    const provider = paymentProvider(env, selectedProvider!)
     notifyUrl(env, provider.id)
     const now = Date.now()
     await env.INTEREST_DB.prepare("INSERT INTO payments(order_id,provider,account,amount_cents,expires_at,created_at,updated_at) SELECT id,?,?,price_cents,?,?,? FROM orders WHERE id=? AND mode='live' AND payment_status='unpaid' AND status='pending' AND redemption_blocked=0 AND refund_hold=0 AND refunded_cents=0 ON CONFLICT(order_id) DO NOTHING")
@@ -119,14 +122,15 @@ export async function paymentAction(request: Request, env: Env, order: Order, ad
       if (currentOrder.redemption_blocked) throw new ApiError('本订单已禁止再次兑换，请联系支持。', 409)
       if (!fresh.qr) {
         if (currentOrder.payment_status !== 'unpaid' || currentOrder.status !== 'pending' || currentOrder.refund_hold) throw new ApiError('当前订单不能继续付款。', 409)
-        const qr = await providerFor(env, fresh).create(details(fresh, currentOrder), notifyUrl(env, fresh.provider))
+        const clientIp = request.headers.get('CF-Connecting-IP') ?? undefined
+        const qr = await providerFor(env, fresh).create(details(fresh, currentOrder, clientIp), notifyUrl(env, fresh.provider))
         await env.INTEREST_DB.prepare("UPDATE payments SET qr=?,updated_at=? WHERE order_id=? AND state='pending'").bind(qr.qr, Date.now(), fresh.order_id).run()
       }
     } else await sync(env, fresh, order, data.action === 'close' || fresh.expires_at <= Date.now())
   })
   const current = (await findPayment(env, order.id))!
   const currentOrder = await getOrder(env, order.id)
-  return json({ payment: { provider: current.provider, status: current.state, qr: !currentOrder.redemption_blocked && current.state === 'pending' && current.expires_at > Date.now() ? current.qr : null, expiresAt: current.expires_at } })
+  return json({ payment: { provider: current.provider, status: current.state, qr: !currentOrder.redemption_blocked && current.state === 'pending' && current.expires_at > Date.now() ? current.qr : null, expiresAt: current.expires_at }, methods: paymentMethods(env) })
 }
 export async function paymentNotification(request: Request, env: Env, providerId: string) {
   let provider: PaymentProvider | undefined
@@ -154,6 +158,21 @@ export async function reconcilePayments(env: Env) {
   }
   return { checked: rows.length, confirmed, failed }
 }
+async function singleAttemptRefund(env: Env, provider: PaymentProvider, order: PaymentOrder, refund: { id: string; amountCents: number }, payment: Payment) {
+  const now = Date.now()
+  await env.INTEREST_DB.prepare("INSERT INTO payment_refund_attempts(id,order_id,amount_cents,state,created_at,updated_at) VALUES(?,?,?,'prepared',?,?) ON CONFLICT(id) DO NOTHING").bind(refund.id, payment.order_id, refund.amountCents, now, now).run()
+  const attempt = await env.INTEREST_DB.prepare('SELECT * FROM payment_refund_attempts WHERE id=?').bind(refund.id).first<{ id: string; order_id: string; amount_cents: number; state: string }>()
+  if (!attempt || attempt.order_id !== payment.order_id || attempt.amount_cents !== refund.amountCents || attempt.state !== 'prepared') throw new ApiError('该退款已提交或正在核对，不能重复发起，请刷新售后记录。', 409)
+  await env.INTEREST_DB.prepare("UPDATE payment_refund_attempts SET state='submitted',updated_at=? WHERE id=? AND state='prepared'").bind(now, refund.id).run()
+  try {
+    const result = await provider.refund(order, refund)
+    if (!result.refunded || !result.tradeNo || result.tradeNo !== payment.trade_no) throw new Error('Gateway refund not confirmed')
+    await env.INTEREST_DB.prepare("UPDATE payment_refund_attempts SET state='confirmed',updated_at=? WHERE id=? AND state='submitted'").bind(Date.now(), refund.id).run()
+    return `${payment.provider}:${refund.id}`
+  } catch {
+    throw new ApiError('退款已提交但结果尚未确认，请核对渠道记录后人工确认，不能重复提交。', 503)
+  }
+}
 // Called only after admin review. Reuse the case ID even after a network timeout
 // or a failed local transaction so retries cannot issue a second refund.
 export async function refundThroughProvider(env: Env, order: Order, caseId: string, amount: number) {
@@ -162,6 +181,7 @@ export async function refundThroughProvider(env: Env, order: Order, caseId: stri
   if (p.state !== 'paid' || order.payment_status !== 'paid' || !order.refund_hold) throw new ApiError('订单付款或售后状态不正确。', 409)
   const provider = providerFor(env, p); const d = details(p, order); const refund = { id: caseId, amountCents: amount }
   return locked(env, p, async () => {
+    if (provider.refundStrategy === 'single-attempt') return singleAttemptRefund(env, provider, d, refund, p)
     let result = await provider.queryRefund(d, refund)
     if (!result.refunded) result = await provider.refund(d, refund)
     if (!result.refunded) result = await provider.queryRefund(d, refund)

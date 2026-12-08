@@ -47,6 +47,12 @@ export interface Env {
   ACCOUNT_SUPPLIER_MAX_COST_CENTS?: string
   ACCOUNT_SUPPLIER_CHECKOUT_ENABLED?: string
   PAYMENT_PROVIDER?: string
+  GATEWAYB_ENABLED?: string
+  GATEWAYB_PID?: string
+  GATEWAYB_KEY?: string
+  GATEWAYB_API_BASE?: string
+  GATEWAYB_ALIPAY_CID?: string
+  GATEWAYB_WXPAY_CID?: string
   PAYMENT_CHECKOUT_ENABLED?: string
   PAYMENT_TEST_ENABLED?: string
   /** Opens nonfinancial purchase testing. Disable before enabling real storefront collection. */

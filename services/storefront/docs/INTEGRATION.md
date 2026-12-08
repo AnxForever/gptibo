@@ -206,6 +206,8 @@ GATEWAYB_KEY_FILE=/run/integrations/gatewayb-key
 
 `cid` 不填就用商户默认渠道；回调地址由 `PAYMENT_NOTIFY_ORIGIN` + `/api/payments/notify/gatewayb-{alipay|wxpay}` 拼出，必须是公网 https。渠道开通后还要在后台把 `payment_settings` 的 `enabled_providers` 打开，否则收银台不显示。
 
+Worker 备用后端使用 `GATEWAYB_KEY`（Worker Secret，不使用 `_FILE`）、`GATEWAYB_ALIPAY_CID` / `GATEWAYB_WXPAY_CID` 和 `PAYMENT_PROVIDER=gatewayb-alipay`。Gateway B 没有关闭和退款查询接口：过期未付订单保持待核对；退款只在本地记录一次提交，超时后必须到商户后台核实并人工确认，不能重复转账。
+
 ---
 
 ### 7. canboso（Telegram 买家 API · 账号交付）

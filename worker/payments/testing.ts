@@ -3,7 +3,7 @@ import { getOrder, type Order } from '../order-state.ts'
 import { emailValue } from '../partner-auth.ts'
 import { adminRefunds, customerRefunds } from '../refunds.ts'
 import { findPayment, paymentAction } from './service.ts'
-import { alipayConfigured } from './providers.ts'
+import { paymentConfigured } from './providers.ts'
 
 // All callers must pass requireAdmin in commerce.ts. No public test route exists.
 async function view(env: Env, o: Order) {
@@ -14,7 +14,7 @@ async function view(env: Env, o: Order) {
 }
 function internal(request: Request, path: string, data: unknown) {
   const origin = new URL(request.url).origin
-  return new Request(origin + path, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
+  return new Request(origin + path, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', ...(request.headers.get('CF-Connecting-IP') ? { 'CF-Connecting-IP': request.headers.get('CF-Connecting-IP')! } : {}) }, body: JSON.stringify(data) })
 }
 async function testRefund(request: Request, env: Env, order: Order) {
   if (order.refunded_cents === 1) return
@@ -39,11 +39,11 @@ export async function paymentTesting(request: Request, env: Env, url: URL) {
   if (url.pathname === '/api/admin/payments/test') {
     if (request.method === 'GET') {
       const rows = (await db.prepare('SELECT * FROM orders WHERE is_test=1 ORDER BY created_at DESC LIMIT 10').all<Order>()).results
-      return json({ enabled: env.PAYMENT_TEST_ENABLED === 'true' && alipayConfigured(env), orders: await Promise.all(rows.map(o => view(env, o))) })
+      return json({ enabled: env.PAYMENT_TEST_ENABLED === 'true' && paymentConfigured(env), orders: await Promise.all(rows.map(o => view(env, o))) })
     }
     if (request.method !== 'POST') throw new ApiError('请求方法不支持。', 405)
     const data = await body(request)
-    if (env.PAYMENT_TEST_ENABLED !== 'true' || !alipayConfigured(env)) throw new ApiError('支付联调尚未启用。', 503)
+    if (env.PAYMENT_TEST_ENABLED !== 'true' || !paymentConfigured(env)) throw new ApiError('支付联调尚未启用。', 503)
     if (typeof data.key !== 'string' || !/^[a-f0-9-]{36}$/.test(data.key)) throw new ApiError('请求编号无效。')
     const email = emailValue(data.email)
     const owner = await hash('admin-payment-test:' + env.ADMIN_USERNAME)

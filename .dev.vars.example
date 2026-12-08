@@ -53,6 +53,15 @@ DELIVERY_SUPPLIER_API_KEY= # Configure locally; never commit a real value.
 DELIVERY_SUPPLIER_CHECKOUT_ENABLED=false
 DELIVERY_SUPPLIER_CNY_PER_USD= # Configure locally; never commit a real value.
 
+# Gateway B (production aggregate gateway). Keep the merchant key in a secret.
+GATEWAYB_ENABLED="false"
+GATEWAYB_PID= # Configure locally; never commit a real value.
+GATEWAYB_KEY= # Configure locally; never commit a real value.
+GATEWAYB_API_BASE="https://gateway-b.example.invalid"
+GATEWAYB_ALIPAY_CID= # Optional numeric channel IDs, comma separated.
+GATEWAYB_WXPAY_CID= # Optional numeric channel IDs, comma separated.
+PAYMENT_PROVIDER="gatewayb-alipay"
+
 # Canboso buyer-key automatic delivery for ChatGPT Plus.
 CANBOSO_API_BASE="https://canboso.example.invalid"
 CANBOSO_KEY4_API_KEY= # Configure locally; never commit a real value.

@@ -16,7 +16,8 @@
     "RECHARGE_CHECKOUT_ENABLED": "false",
     "ACCOUNT_SUPPLIER_CHECKOUT_ENABLED": "false",
     "DELIVERY_SUPPLIER_CHECKOUT_ENABLED": "false",
-    "CANBOSO_CHECKOUT_ENABLED": "false"
+    "CANBOSO_CHECKOUT_ENABLED": "false",
+    "GATEWAYB_ENABLED": "false"
   },
   "triggers": {
     "crons": ["* * * * *"]

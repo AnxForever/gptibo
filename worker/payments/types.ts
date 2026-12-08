@@ -1,11 +1,12 @@
 // Business code depends on this contract, never on a gateway's field names.
-export type PaymentOrder = { id: string; amountCents: number; subject: string; expiresAt: number }
+export type PaymentOrder = { id: string; amountCents: number; subject: string; expiresAt: number; clientIp?: string; tradeNo?: string }
 export type PaymentResult = { orderId: string; amountCents: number; status: 'pending' | 'paid' | 'closed' | 'not_found'; tradeNo?: string }
 export type RefundRequest = { id: string; amountCents: number }
 export type RefundResult = { refunded: boolean; tradeNo?: string }
 export interface PaymentProvider {
   id: string
   account: string
+  refundStrategy?: 'query-first' | 'single-attempt'
   create(order: PaymentOrder, notifyUrl: string): Promise<{ qr: string }>
   query(order: PaymentOrder): Promise<PaymentResult>
   close(order: PaymentOrder): Promise<boolean>

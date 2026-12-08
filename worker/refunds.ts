@@ -73,7 +73,8 @@ export async function adminRefunds(request: Request, env: Env, url: URL) {
     const events = (await db.prepare('SELECT * FROM refund_events WHERE case_id=? ORDER BY created_at,id').bind(row.id).all()).results
     const partnerDebit = await db.prepare('SELECT d.amount_cents,d.payout_id,p.status payout_status FROM partner_debits d LEFT JOIN partner_payouts p ON p.id=d.payout_id WHERE d.refund_id=?').bind(row.id).first()
     const channel = order.mode === 'live' ? (await findRechargeOrder(env, order.id) ? 'recharge' : (await findPayment(env, order.id))?.provider ?? null) : null
-    return json({ refund: row, hasPartner: order.partner_id !== null, partnerDebit, paymentProvider: channel, platformStatus: channel === 'recharge' ? await platformOrderStatus(env, order) : null, order: { id: order.id, plan: order.plan_name, plan_id: order.plan, price_cents: order.price_cents, refunded_cents: order.refunded_cents, customer_email: order.customer_email, mode: order.mode, status: order.status, partner_name: order.partner_name }, payout, events })
+    const paymentRefund = channel?.startsWith('gatewayb-') ? await db.prepare('SELECT id,state,amount_cents,created_at,updated_at FROM payment_refund_attempts WHERE id=?').bind(row.id).first() : null
+    return json({ refund: row, hasPartner: order.partner_id !== null, partnerDebit, paymentProvider: channel, paymentRefund, platformStatus: channel === 'recharge' ? await platformOrderStatus(env, order) : null, order: { id: order.id, plan: order.plan_name, plan_id: order.plan, price_cents: order.price_cents, refunded_cents: order.refunded_cents, customer_email: order.customer_email, mode: order.mode, status: order.status, partner_name: order.partner_name }, payout, events })
   }
   const data = await body(request); const note = text(data.note, '处理说明'); const now = Date.now(); const eventId = crypto.randomUUID()
   if (row.version !== data.version) throw new ApiError('售后已更新，请刷新。', 409)
@@ -94,6 +95,12 @@ export async function adminRefunds(request: Request, env: Env, url: URL) {
   } else if (data.action === 'reconcile-platform-refund' && row.status === 'approved') {
     await executeRefund(env, row, order, note, 'admin', undefined, true)
     return json({ ok: true })
+  } else if (data.action === 'confirm-payment-refund' && row.status === 'approved') {
+    const attempt = await db.prepare("SELECT * FROM payment_refund_attempts WHERE id=? AND order_id=? AND state='submitted'").bind(row.id, order.id).first<{ amount_cents: number }>()
+    if (!attempt || attempt.amount_cents !== row.approved_cents) throw new ApiError('没有可确认的已提交支付退款，请刷新后核对。', 409)
+    if (data.amountCents !== row.approved_cents) throw new ApiError('核实金额必须与核准退款金额一致。', 409)
+    await executeRefund(env, row, order, note, 'admin', data.reference, false, true)
+    return json({ ok: true })
   } else if ((data.action === 'complete' || data.action === 'execute-refund') && row.status === 'approved') {
     const channel = order.mode === 'live' ? await findRechargeOrder(env, order.id) ?? await findPayment(env, order.id) : null
     if ((channel && data.action !== 'execute-refund') || (!channel && data.action !== 'complete')) throw new ApiError('请刷新详情并使用该订单对应的退款方式。', 409)
@@ -104,12 +111,12 @@ export async function adminRefunds(request: Request, env: Env, url: URL) {
   return json({ ok: true })
 }
 
-async function executeRefund(env: Env, row: Case, order: Order & { payout_id: string | null }, note: string, actor: string, manualReference?: unknown, reconcilePlatform = false) {
+async function executeRefund(env: Env, row: Case, order: Order & { payout_id: string | null }, note: string, actor: string, manualReference?: unknown, reconcilePlatform = false, paymentRefundConfirmed = false) {
   const db = env.INTEREST_DB; const now = Date.now(); const eventId = crypto.randomUUID()
   const payout = order.payout_id ? await db.prepare('SELECT status FROM partner_payouts WHERE id=?').bind(order.payout_id).first<{ status: string }>() : null
   if (payout?.status === 'pending') throw new ApiError('关联提现已进入审核转账流程，请先核对并完成或退回该提现，再登记退款。', 409)
   let reference: string
-  try { reference = reconcilePlatform ? await reconcilePlatformRefund(env, order, row.approved_cents!) : order.mode === 'demo' ? 'DEMO-' + row.id : await refundThroughRecharge(env, order, row.id, row.approved_cents!) ?? await refundThroughProvider(env, order, row.id, row.approved_cents!) ?? text(manualReference, '实际退款流水号', 100) }
+  try { reference = reconcilePlatform ? await reconcilePlatformRefund(env, order, row.approved_cents!) : paymentRefundConfirmed ? text(manualReference, '实际退款流水号', 100) : order.mode === 'demo' ? 'DEMO-' + row.id : await refundThroughRecharge(env, order, row.id, row.approved_cents!) ?? await refundThroughProvider(env, order, row.id, row.approved_cents!) ?? text(manualReference, '实际退款流水号', 100) }
   catch (e) {
     if (!(e instanceof RechargeRefundRejected)) throw e
     await db.batch([
@@ -133,6 +140,7 @@ async function executeRefund(env: Env, row: Case, order: Order & { payout_id: st
   }
   await db.batch([
     db.prepare("UPDATE refund_cases SET status='refunded',reference=?,note=?,version=version+1,updated_at=?,last_event_id=? WHERE id=? AND status='approved' AND version=? AND EXISTS(SELECT 1 FROM orders o WHERE o.id=order_id AND o.version=? AND o.refund_hold=1 AND o.refunded_cents+approved_cents<=o.price_cents AND NOT EXISTS(SELECT 1 FROM partner_payouts p WHERE p.id=o.payout_id AND p.status='pending')) AND (?=0 OR EXISTS(SELECT 1 FROM recharge_orders t WHERE t.order_id=refund_cases.order_id AND t.refunded_cents=(SELECT refunded_cents FROM orders WHERE id=refund_cases.order_id)+refund_cases.approved_cents AND t.payment_status IN ('partially_refunded','refunded')))").bind(reference, note, now, eventId, row.id, row.version, order.version, Number(reconcilePlatform)),
+    ...(paymentRefundConfirmed ? [db.prepare("UPDATE payment_refund_attempts SET state='confirmed',updated_at=? WHERE id=? AND order_id=? AND state='submitted'").bind(now, row.id, order.id)] : []),
     db.prepare('UPDATE orders SET refunded_cents=refunded_cents+?,refund_hold=0,version=version+1,updated_at=? WHERE id=? AND EXISTS(SELECT 1 FROM refund_cases WHERE id=? AND last_event_id=?)').bind(row.approved_cents!, now, order.id, row.id, eventId),
     db.prepare('UPDATE recharge_orders SET financial_hold=CASE WHEN refunded_cents=(SELECT refunded_cents FROM orders WHERE id=?) THEN 0 ELSE 1 END WHERE order_id=? AND EXISTS(SELECT 1 FROM refund_cases WHERE id=? AND last_event_id=?)').bind(order.id, order.id, row.id, eventId),
     db.prepare("INSERT INTO partner_debits(id,partner_id,refund_id,amount_cents,created_at) SELECT ?,o.partner_id,?,?,? FROM orders o JOIN partner_payouts p ON p.id=o.payout_id WHERE o.id=? AND o.mode='live' AND p.status='paid' AND ?>0 AND EXISTS(SELECT 1 FROM refund_cases WHERE id=? AND last_event_id=?)").bind(crypto.randomUUID(), row.id, debit, now, order.id, debit, row.id, eventId),

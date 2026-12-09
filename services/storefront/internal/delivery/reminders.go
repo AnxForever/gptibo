@@ -170,7 +170,7 @@ func (s Service) sendReminder(ctx context.Context, row map[string]any, lease str
 	return tag.RowsAffected() == 1, nil
 }
 func (s Service) PreviewMembership(ctx context.Context, plan, key string) (map[string]any, error) {
-	if (plan != "duolingo-12m" && plan != "gemini-pro-18m" && plan != "gemini-plus-6m" && plan != "elevenlabs-creator-3m" && plan != "muse-account" && plan != "notion-business-3m" && plan != "plus" && plan != "chatgpt-plus-1m" && plan != "devin-max-1m") || !security.ValidID(key) {
+	if (plan != "duolingo-12m" && plan != "gemini-pro-18m" && plan != "gemini-plus-6m" && plan != "elevenlabs-creator-3m" && plan != "muse-account" && plan != "notion-business-3m" && plan != "plus" && plan != "chatgpt-plus-1m" && plan != "adobe-creative-cloud-1m" && plan != "devin-max-1m") || !security.ValidID(key) {
 		return nil, fault.New(400, "预览套餐或请求编号无效。")
 	}
 	if s.Sender == nil || s.AdminEmail == "" {
@@ -193,6 +193,8 @@ func (s Service) PreviewMembership(ctx context.Context, plan, key string) (map[s
 		value = "preview@example.test|PREVIEW-PASSWORD|PREVIEW-2FA"
 	} else if plan == "chatgpt-plus-1m" {
 		value = "preview@example.test:PREVIEW-PASSWORD:https://example.test/verify/preview"
+	} else if plan == "adobe-creative-cloud-1m" {
+		value = "preview@example.test\nPREVIEW-PASSWORD\nPREVIEW-RECOVERY-NOTE"
 	}
 	m, e := Message(kind, plan, "YMX-PREVIEW", value, instructions, s.Origin)
 	if e != nil {

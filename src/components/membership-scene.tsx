@@ -2,6 +2,7 @@ import { useStorefrontI18n } from '@/lib/storefront-i18n'
 import { useEffect, useId, useRef, useState } from 'react'
 import { EMAIL_PRODUCTS } from '../../shared/email-products'
 import { DevinArtwork } from './catalog-art/devin'
+import { AdobeArtwork } from './catalog-art/adobe'
 import { ElevenLabsArtwork } from './catalog-art/elevenlabs'
 import { MuseArtwork } from './catalog-art/muse'
 import { NotionArtwork } from './catalog-art/notion'
@@ -24,8 +25,8 @@ export function GeminiMark() {
 }
 
 type AnimatedSceneId = 'gemini' | 'duolingo'
-export type MembershipSceneId = AnimatedSceneId | LogoProductId
-const artwork = { devin: DevinArtwork, elevenlabs: ElevenLabsArtwork, muse: MuseArtwork, notion: NotionArtwork }
+export type MembershipSceneId = AnimatedSceneId | LogoProductId | 'adobe'
+const artwork = { devin: DevinArtwork, adobe: AdobeArtwork, elevenlabs: ElevenLabsArtwork, muse: MuseArtwork, notion: NotionArtwork }
 const geminiDuration = Object.values(EMAIL_PRODUCTS).find(product => product.productId === 'gemini' && !('legacy' in product))?.duration
 
 function GeminiDuration() {

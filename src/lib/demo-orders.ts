@@ -14,6 +14,7 @@ export const PLANS = [
   { id: 'notion-business-3m', productId: 'notion', name: 'Business · 3 个月', price: 13.9, renewalOnly: false, subtitle: '三个月，把想法收好。', description: 'Notion Business 3 个月 · 开通资料邮件交付', features: ['Business 工作空间 3 个月', '开通资料邮件交付', '自动发货 · 订单页可查看'] },
   { id: 'devin-max-1m', productId: 'devin', name: '1 个月', price: 240, renewalOnly: false, subtitle: '你的 AI 工程师，替你写代码。', description: 'Devin Max 1 个月 · 专属开通链接人工交付', features: ['Devin Max 会员 1 个月', '专属开通链接 · 人工发货', '仅 1 份 · 不支持售后质保'] },
   { id: 'gmail-account', productId: 'gmail', name: '美国长效白号 · 带 2FA', price: 18.8, renewalOnly: false, subtitle: '一个邮箱，让连接开始。', description: '个人 Gmail 白号 · 账号资料自动邮件交付', features: ['美国个人白号 · 带 2FA', '付款后自动邮件发货', '购买当天首次登录质保'] },
+  { id: 'adobe-creative-cloud-1m', productId: 'adobe', name: 'Creative Cloud 全家桶 · 1 个月', price: 100, renewalOnly: false, subtitle: '全家桶，一个月随心创作。', description: 'Adobe Creative Cloud 全家桶 1 个月 · 成品账号邮件交付', features: ['Creative Cloud 全家桶 1 个月', '成品账号 · 自动发货', '订单页与邮件交付完整账号资料'] },
 ] as const
 // Retired plans remain readable without silently changing historical purchases.
 // `plus` and the Pro tiers were sold as own-account top-ups; the shop now sells

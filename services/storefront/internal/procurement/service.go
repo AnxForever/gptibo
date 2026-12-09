@@ -29,6 +29,7 @@ type Service struct {
 	CanbosoKeys                             map[string]*CanbosoSupplier
 	GmailEnabled, NYEnabled, CanbosoEnabled bool
 	EmailEnabled, PaymentReady              bool
+	CredentialSecret                        string
 	GoodsID, MaxCents                       int64
 	FX                                      float64
 	CanbosoFX                               float64
@@ -163,6 +164,11 @@ func pickKind(sp supply, legacy string, canboso, delivery, account bool) string 
 // belongs to that channel even when it is currently unconfigured — it must
 // never silently fall back to manual delivery.
 func resolveKind(sp supply, legacy string, canboso, delivery, account bool) string {
+	// Inventory owns the plan even when encryption/stock is not ready. Falling
+	// back to a supplier or staff delivery would bypass the reservation ledger.
+	if sp.Supplier == "inventory" {
+		return "inventory"
+	}
 	if kind := pickKind(sp, legacy, canboso, delivery, account); kind != "" || sp.Supplier != "" || sp.DeliveryKind == "" {
 		return kind
 	}
@@ -277,7 +283,13 @@ func (s *Service) Supports(plan string) bool {
 }
 
 func (s *Service) Enabled(plan string) bool {
-	return s.enabledKind(s.kind(context.Background(), plan))
+	if !s.enabledKind(s.kind(context.Background(), plan)) {
+		return false
+	}
+	if s.kind(context.Background(), plan) == "inventory" {
+		return s.enabledInventory(context.Background(), plan)
+	}
+	return true
 }
 
 // kindOf prefers the snapshot taken at order creation so a later catalogue edit
@@ -300,6 +312,8 @@ func (s *Service) enabledKind(kind string) bool {
 		return s.NYEnabled && s.DeliverySupplier != nil && s.FX > 0 && s.FX <= 100
 	case "canboso":
 		return s.CanbosoEnabled && s.canbosoReady() && s.CanbosoFX > 0 && s.CanbosoFX <= 100
+	case "inventory":
+		return s.inventoryConfigured()
 	case "manual":
 		// Staff paste the link or code in the workspace; the common gates above
 		// already cover payment and mail, so no upstream channel is required.
@@ -389,9 +403,22 @@ func quoteError(e error) error {
 	return e
 }
 func (s *Service) Snapshot(ctx context.Context, tx pgx.Tx, o orders.Order, _ orders.CreateInput) error {
+	// The order already snapshots the catalogue supplier. Prefer it so a cold
+	// supply cache cannot consume another pooled connection while this checkout
+	// transaction is open (which can deadlock under concurrent checkouts).
+	kind := o.ProcurementKind
+	if kind == "" {
+		kind = s.kind(ctx, o.Plan)
+	}
+	if kind == "inventory" {
+		if !s.inventoryConfigured() {
+			return fault.New(503, "库存资料加密服务未配置。")
+		}
+		return s.reserveInventory(ctx, tx, o)
+	}
 	// Staff-delivered plans keep no upstream row; the workspace saves the link
 	// or code after payment, exactly like a manually sent redemption mail.
-	if s.kind(ctx, o.Plan) == "manual" {
+	if kind == "manual" {
 		return nil
 	}
 	supplyCost, e := orders.SupplyCost(ctx, tx, o.ID)
@@ -407,7 +434,6 @@ func (s *Service) Snapshot(ctx context.Context, tx pgx.Tx, o orders.Order, _ ord
 	if e = tx.QueryRow(ctx, `SELECT delivery_instructions,supplier,supplier_product,COALESCE(supplier_ceiling_cents,0),supplier_account FROM catalog_plans WHERE id=$1`, o.Plan).Scan(&instructions, &supplier, &product, &usdCeiling, &account); e != nil {
 		return e
 	}
-	kind := s.kind(ctx, o.Plan)
 	if product == "" || usdCeiling <= 0 {
 		product, usdCeiling, account = s.supplierQuote(ctx, o.Plan, kind)
 	}
@@ -444,7 +470,11 @@ func (s *Service) Availability(ctx context.Context, plans []catalog.Plan) []cata
 		if kind == "" {
 			continue
 		}
-		if !s.enabledKind(kind) {
+		if kind == "inventory" {
+			if !s.enabledInventory(ctx, p.ID) {
+				p.Enabled = 0
+			}
+		} else if !s.enabledKind(kind) {
 			p.Enabled = 0
 		}
 	}
@@ -485,6 +515,9 @@ func (s *Service) Fulfill(ctx context.Context, id string) error {
 	o, e := orders.Get(ctx, s.Store.DB, id, nil, false)
 	if e != nil {
 		return e
+	}
+	if o.ProcurementKind == "inventory" {
+		return s.FulfillInventory(ctx, id)
 	}
 	kind := o.ProcurementKind
 	if kind == "" {
@@ -694,6 +727,9 @@ func (s *Service) prepareDelivery(ctx context.Context, kind string, p Purchase) 
 }
 func (s *Service) Reconcile(ctx context.Context) error {
 	var first error
+	if s.inventoryConfigured() {
+		first = s.ReconcileInventory(ctx)
+	}
 	for _, kind := range []string{"gmail", "delivery_supplier", "canboso"} {
 		if (kind == "gmail" && s.AccountSupplier == nil) || (kind == "delivery_supplier" && s.DeliverySupplier == nil) || (kind == "canboso" && !s.canbosoReady()) {
 			continue

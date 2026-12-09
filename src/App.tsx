@@ -88,7 +88,7 @@ function App() {
   const [purchaseDraft, setPurchaseDraft] = useState<{ plan: PlanId; price: number; purchaseNote?: string; supportsWarranty?: boolean }>(() => ({ plan: plan.id, price: plan.price }))
   const isGmail = product.id === 'gmail'
   const isEmailProduct = EMAIL_PRODUCT_IDS.has(product.id)
-  const isAccountDelivery = isGmail || product.id === 'elevenlabs' || product.id === 'chatgpt' || product.id === 'gemini' || product.id === 'muse'
+  const isAccountDelivery = isGmail || ['elevenlabs', 'chatgpt', 'gemini', 'muse', 'adobe'].includes(product.id)
   // The delivery guide is shared by every account-shaped product; each one has a
   // different after-sales promise, so keep the last step honest per product.
   const accountDeliveryNote = product.id === 'elevenlabs'
@@ -99,7 +99,9 @@ function App() {
         ? '收到账号资料后请在 30 分钟内登录并修改密码；不支持质保，请自行核对登录结果。'
         : product.id === 'gemini'
           ? '收到账号邮箱与密码后请立即登录并修改密码，核对 Plus 会员状态，遇到问题通过原订单联系支持。'
-          : '收到账号资料后请尽快登录并修改密码；购买当天首次登录质保，遇到问题通过原订单联系支持。'
+          : product.id === 'adobe'
+            ? '收到完整账号资料后请尽快登录并修改密码，核对 Creative Cloud 全家桶会员状态；购买前请自行确认所需应用、地区与账号使用限制。'
+            : '收到账号资料后请尽快登录并修改密码；购买当天首次登录质保，遇到问题通过原订单联系支持。'
   // Staff-delivered email products reserve the order at payment and ship by hand.
   const isManualDelivery = isEmailProduct && planNeedsStaff(plan.id)
   const isXGift = product.id === 'x-premium'

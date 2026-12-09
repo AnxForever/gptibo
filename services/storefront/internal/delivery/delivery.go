@@ -38,11 +38,12 @@ func claimURL(value string) string {
 // template carries whatever the supplier hands back, so a new credential SKU
 // needs one line here and a catalogue row.
 var credentialPlans = map[string]string{
-	"elevenlabs-creator-3m": "delivery-elevenlabs",
-	"gemini-plus-6m":        "delivery-gemini-plus",
-	"muse-account":          "delivery-account",
-	"notion-business-3m":    "delivery-account",
-	"chatgpt-plus-1m":       "delivery-account",
+	"elevenlabs-creator-3m":   "delivery-elevenlabs",
+	"gemini-plus-6m":          "delivery-gemini-plus",
+	"muse-account":            "delivery-account",
+	"notion-business-3m":      "delivery-account",
+	"chatgpt-plus-1m":         "delivery-account",
+	"adobe-creative-cloud-1m": "delivery-account",
 	// A ready-made Plus account arrives as pipe-joined credentials, not a code.
 	"plus": "delivery-account",
 }
@@ -100,6 +101,20 @@ func ValidValue(kind, value string) bool {
 	}
 	return kind != "link" || claimURL(value) != ""
 }
+
+// ValidInventoryValue is restricted to the local-inventory fulfillment path.
+// Existing CDK/link suppliers keep ValidValue's single-line limits.
+func ValidInventoryValue(value string) bool {
+	if strings.TrimSpace(value) == "" || !utf8.ValidString(value) || len(value) > 8192 {
+		return false
+	}
+	for _, r := range value {
+		if (r < 32 && r != '\n' && r != '\t') || r == 127 {
+			return false
+		}
+	}
+	return true
+}
 func eligible(o orders.Order) bool {
 	return o.Mode == "live" && o.Test == 0 && o.Payment == "paid" && o.Hold == 0 && o.Refunded == 0 && o.Blocked == 0 && (o.Status == "session" || o.Status == "processing")
 }
@@ -152,7 +167,7 @@ func (s Service) View(ctx context.Context, id string) (map[string]any, error) {
 		out["preview"] = m
 	}
 	var automatic bool
-	e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM delivery_supplier_orders WHERE order_id=$1 UNION ALL SELECT 1 FROM canboso_orders WHERE order_id=$1)`, id).Scan(&automatic)
+	e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM delivery_supplier_orders WHERE order_id=$1 UNION ALL SELECT 1 FROM canboso_orders WHERE order_id=$1 UNION ALL SELECT 1 FROM inventory_items WHERE order_id=$1)`, id).Scan(&automatic)
 	if e != nil {
 		return nil, e
 	}
@@ -174,6 +189,13 @@ func (s Service) SaveDraft(ctx context.Context, tx pgx.Tx, o orders.Order, value
 	m, e := Message(o.Delivery(), o.Plan, o.ID, value, instructions, s.Origin, brand)
 	if e != nil {
 		return e
+	}
+	if o.ProcurementKind == "inventory" {
+		if !ValidInventoryValue(value) {
+			return fault.New(400, "库存发货内容无效。")
+		}
+	} else if !ValidValue(o.Delivery(), value) {
+		return fault.New(400, "请填写有效发货内容。")
 	}
 	body, e := s.Sender.Freeze(*o.Email, m)
 	if e != nil {
@@ -243,11 +265,11 @@ func (s Service) Act(ctx context.Context, id, token string, in Input, system boo
 	}
 	if in.Action == "save" {
 		var auto bool
-		e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM delivery_supplier_orders WHERE order_id=$1 UNION ALL SELECT 1 FROM canboso_orders WHERE order_id=$1)`, id).Scan(&auto)
+		e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM delivery_supplier_orders WHERE order_id=$1 UNION ALL SELECT 1 FROM canboso_orders WHERE order_id=$1 UNION ALL SELECT 1 FROM inventory_items WHERE order_id=$1)`, id).Scan(&auto)
 		if e != nil {
 			return e
 		}
-		if auto || o.Plan == "gmail-account" || (row != nil && row["status"] != "draft") {
+		if auto || o.ProcurementKind == "inventory" || o.Plan == "gmail-account" || (row != nil && row["status"] != "draft") {
 			return fault.New(409, "自动采购或已开始发送的原发货内容不能替换。")
 		}
 		if !ValidValue(o.Delivery(), in.Value) || strings.TrimSpace(in.Instructions) == "" || utf8.RuneCountInString(in.Instructions) > 2000 {

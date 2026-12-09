@@ -12,6 +12,20 @@ import (
 )
 
 func (s *Service) View(ctx context.Context, kind, id string) (map[string]any, error) {
+	if kind == "inventory" {
+		o, err := orders.Get(ctx, s.Store.DB, id, nil, false)
+		if err != nil {
+			return nil, err
+		}
+		if o.ProcurementKind != "inventory" {
+			return nil, orders.Conflict()
+		}
+		rows, err := orders.Rows(ctx, s.Store.DB, `SELECT id,plan,state,order_id,created_at,updated_at,version FROM inventory_items WHERE order_id=$1`, id)
+		if err != nil || len(rows) == 0 {
+			return map[string]any{"purchase": nil}, err
+		}
+		return map[string]any{"purchase": rows[0]}, nil
+	}
 	o, e := orders.Get(ctx, s.Store.DB, id, nil, false)
 	if e != nil {
 		return nil, e
@@ -48,6 +62,15 @@ type AdminInput struct {
 }
 
 func (s *Service) Act(ctx context.Context, kind, id, token string, in AdminInput) error {
+	if kind == "inventory" {
+		if in.Action == "" || in.Action == "sync" {
+			if _, e := s.Auth.Require(ctx, s.Store.DB, "admin", token); e != nil {
+				return e
+			}
+			return s.Fulfill(ctx, id)
+		}
+		return fault.New(409, "本地库存发货内容不能人工替换。")
+	}
 	if in.Action == "" || in.Action == "sync" {
 		if _, e := s.Auth.Require(ctx, s.Store.DB, "admin", token); e != nil {
 			return e

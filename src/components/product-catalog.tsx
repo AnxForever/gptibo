@@ -117,7 +117,7 @@ export function ProductCatalog({ onHelp, onOrders, onNavigate, offers, catalogRe
     if (!offer) continue
     const name = id === 'elevenlabs' ? 'ElevenLabs Creator' : id === 'notion' ? 'Notion Business' : t(productNameForId(id))
     cards.push({
-      id, name, group: id === 'duolingo' ? 'learning' : id === 'notion' ? 'tool' : 'ai', keywords: product.name,
+      id, name, group: id === 'duolingo' ? 'learning' : id === 'notion' || id === 'adobe' ? 'tool' : 'ai', keywords: product.name,
       badge: t(product.duration === '长期' ? '长期' : product.duration + '会员'),
       spec: `${t(product.label)} · ${t('manual' in product ? '人工发货' : '自动发货')}`, price: offer.price_cents / 100, stock: offer.stock,
       unit: product.duration === '长期' ? t(' / 个') : ' / ' + t(product.duration), artwork: <MembershipScene productId={id} />,

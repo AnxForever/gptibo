@@ -23,6 +23,22 @@ func TestDevinClaimLinkUsesItsOwnMail(t *testing.T) {
 	}
 }
 
+func TestInventoryMultilineDoesNotRelaxExistingDeliveryValidation(t *testing.T) {
+	if !ValidInventoryValue("user@example.invalid\npassword\tvalue") {
+		t.Fatal("inventory multiline payload rejected")
+	}
+	for _, value := range []string{"user@example.invalid\npassword", "a\tb", strings.Repeat("x", 8193)} {
+		if ValidValue("cdk", value) {
+			t.Fatal("existing CDK validation was relaxed")
+		}
+	}
+	for _, value := range []string{"a\x00b", "a\rb", "a\x7fb"} {
+		if ValidInventoryValue(value) {
+			t.Fatal("inventory accepted unsafe control character")
+		}
+	}
+}
+
 func TestDevinClaimLinkMustBeHTTPS(t *testing.T) {
 	if _, e := Message("link", "devin-max-1m", "YMX-TEST", "http://claim.example.invalid/devin/abc", "说明", "https://shop.example.invalid"); e == nil {
 		t.Fatal("plain HTTP claim link accepted")

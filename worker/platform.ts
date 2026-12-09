@@ -1,4 +1,4 @@
-export type Value = string | number | null
+export type Value = string | number | null | Uint8Array | ArrayBuffer
 // Fixed lifetime from successful login, shared by D1 sessions and browser cookies.
 export const LOGIN_SESSION_SECONDS = 3 * 24 * 60 * 60
 export interface Statement {
@@ -32,6 +32,8 @@ export interface Env {
   FEISHU_PAYOUT_RECIPIENT?: string
   FEISHU_STOCK_RECIPIENT?: string
   PARTNER_AUTH_SECRET?: string
+  /** Dedicated 32-byte hex key for local-inventory envelope encryption. */
+  AUTH_SECRET?: string
   EMAIL_PRODUCTS_ENABLED?: string
   DELIVERY_SUPPLIER_API_KEY?: string
   DELIVERY_SUPPLIER_CHECKOUT_ENABLED?: string

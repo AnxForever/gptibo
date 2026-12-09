@@ -71,6 +71,7 @@ pc.PaymentReady = opts.Payments != nil &&
 | `gemini-pro-18m` | Gemini Pro | **邮件交付供货商** | `DELIVERY_SUPPLIER_*` |
 | `duolingo-12m` | Duolingo | **邮件交付供货商** | `DELIVERY_SUPPLIER_*` |
 | `gmail-account` | Gmail 账号 | **账号供货商** | `ACCOUNT_SUPPLIER_*` |
+| `adobe-creative-cloud-1m` | Adobe Creative Cloud 全家桶 | **本地成品号库存** | 现有 `AUTH_SECRET` + 邮件/支付公共门槛 |
 | `x-premium-3m` / `x-premium-6m` | X Premium | **X 赠送** | `XGIFT_*` / `XGIFT_PLATFORM_*` |
 | 全部 | — | **支付** | `ALIPAY_*` 或 `GATEWAYA_*` / `GATEWAYB_*` |
 
@@ -310,6 +311,18 @@ docker compose config | grep -E 'ENABLED|ORIGIN'   # 确认开关真的生效了
 - 回调必须**验签 + 去重 + 金额核对**，这三样都已在回调路径里
 - 支付宝网关有白名单校验，不要改成可配置的任意 URL（那是 SSRF）
 - 密钥一律走 `*_FILE` 挂载，不要写进环境变量或提交进仓库
+
+---
+
+## 七点一、本地成品号库存（Adobe 等预载商品）
+
+这类商品不调用上游采购。管理员在「商品与套餐 → 成品号库存」中粘贴一个完整成品号，系统使用现有 `AUTH_SECRET`（Go）或 Worker `AUTH_SECRET`（D1）派生的 AES-GCM 密钥加密保存；列表接口只返回库存状态，不返回明文。
+
+- 套餐必须设置 `supplier=inventory`（Go），共享商品标记 `inventory: true`；Worker 按共享标记识别。
+- 下单时在同一事务中锁定一个可发货库存，避免并发超卖；付款确认后自动生成冻结邮件并复用现有发送与重试机制。
+- 已锁定、交付处理中、已交付和已隔离状态不会重新进入可售库存。只有订单关闭或支付确认关闭后才释放未交付锁定。
+- 新套餐默认停售。入库后先核对库存状态，再在「在售套餐」中启用；库存数量由系统维护，不手填 `stock`。
+- 不要把成品号写进迁移、夹具、订单备注、审计说明或日志。真实凭据只通过管理员接口入库。
 
 ---
 

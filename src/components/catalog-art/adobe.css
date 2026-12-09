@@ -1,0 +1,17 @@
+.adobe-artboard { position:relative; display:grid; place-items:center; width:100%; height:100%; min-height:210px; overflow:hidden; color:#ff4b36; background:linear-gradient(145deg,#fff4f0,#ffe4dc); }
+.dark .adobe-artboard { color:#ff7565; background:linear-gradient(145deg,#321b19,#241312); }
+.adobe-art-glow { position:absolute; width:190px; height:190px; border-radius:50%; background:currentColor; filter:blur(55px); opacity:.14; }
+.adobe-art-window { position:relative; width:74%; max-width:280px; border:1px solid color-mix(in srgb,currentColor 24%,transparent); border-radius:13px; overflow:hidden; background:color-mix(in srgb,var(--card) 88%,transparent); box-shadow:0 24px 55px #7f2d1d24; transform:rotate(-3deg); }
+.adobe-art-toolbar { display:flex; align-items:center; gap:5px; height:29px; padding:0 10px; border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent); }
+.adobe-art-toolbar>span { width:5px; height:5px; border-radius:50%; background:currentColor; opacity:.35; }
+.adobe-art-toolbar b { margin-left:auto; font-size:8px; font-weight:500; letter-spacing:.04em; opacity:.65; }
+.adobe-art-canvas { display:grid; place-items:center; gap:2px; padding:18px 12px 15px; }
+.adobe-art-canvas svg { width:74px; height:74px; }
+.adobe-art-canvas>span { font-size:10px; font-weight:600; letter-spacing:.16em; text-transform:uppercase; }
+.adobe-art-apps { position:absolute; right:8%; bottom:12%; display:flex; gap:6px; }
+.adobe-art-apps span { display:grid; place-items:center; width:29px; height:29px; border:1px solid color-mix(in srgb,currentColor 25%,transparent); border-radius:7px; background:var(--card); font-size:9px; font-weight:700; box-shadow:0 8px 20px #7f2d1d18; }
+.adobe-art-apps span:nth-child(2) { transform:translateY(-9px); }
+.adobe-art-apps span:nth-child(3) { transform:translateY(-2px); }
+@media(prefers-reduced-motion:no-preference) { .adobe-art-window { animation:adobe-float 6s ease-in-out infinite; } .adobe-art-apps span:nth-child(2) { animation:adobe-float 5s ease-in-out -1s infinite; } }
+@keyframes adobe-float { 0%,100% { translate:0 0; } 50% { translate:0 -6px; } }
+@media(max-width:480px) { .adobe-art-window { width:80%; } .adobe-art-canvas { padding-block:12px; } .adobe-art-canvas svg { width:60px; height:60px; } }

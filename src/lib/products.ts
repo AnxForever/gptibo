@@ -11,6 +11,7 @@ export const PRODUCTS = [
   { id: 'notion', name: 'Notion', category: '效率工具', tagline: '三个月，把想法收好。', description: 'Notion Business 3 个月，付款后自动交付开通资料。', pitch: '付款确认后自动发货，开通资料可在订单页查看，也会发送至邮箱。请按邮件正文使用，不要转发给他人。', badge: '自动发货', unit: '3 个月', quantity: '3 个月', method: '订单页与邮件交付开通资料', defaultPlan: 'notion-business-3m' as PlanId },
   { id: 'devin', name: 'Devin Max', category: 'AI 订阅', tagline: '你的 AI 工程师，替你写代码', description: 'Devin Max 1 个月，付款后人工交付专属开通链接。', pitch: '仅 1 份。付款确认后，专属开通链接会发送到下单邮箱，也可以在订单页查看。链接仅限本订单使用，请勿转发给他人。', badge: '人工发货', unit: '1 个月', quantity: '1 个月', method: '订单页与邮件交付领取链接', defaultPlan: 'devin-max-1m' as PlanId },
   { id: 'gmail', name: 'Gmail 账号', category: '邮箱账号', tagline: '美国个人白号，资料自动交付', description: '美国长效个人 Gmail 白号，带 2FA 与验证链接。', pitch: '填写可正常收件的邮箱，付款确认后自动发送账号资料。请在购买当天首次登录，并提前确认登录环境与质保范围。', badge: '个人白号', unit: '个', quantity: '1 个账号', method: '自动邮件发货', defaultPlan: 'gmail-account' as PlanId },
+  { id: 'adobe', name: 'Adobe Creative Cloud', category: '设计工具', tagline: '全家桶，一个月随心创作。', description: 'Adobe Creative Cloud 全家桶 1 个月成品号，付款后自动交付账号资料。', pitch: '付款确认后自动发货，完整账号资料可在订单页查看，也会发送至下单邮箱。请收到后尽快登录并修改密码，不要转发给他人；购买前请自行确认所需应用、地区与账号使用限制。', badge: '自动发货', unit: '1 个月', quantity: '1 个月', method: '订单页与邮件交付账号资料', defaultPlan: 'adobe-creative-cloud-1m' as PlanId },
 ] as const
 export type ProductId = typeof PRODUCTS[number]['id']
 export const SMS_STEPS = ['选择付款', '获取手机号', '查询结果'] as const

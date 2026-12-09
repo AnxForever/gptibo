@@ -8,6 +8,7 @@ export const STOREFRONT_PRODUCTS = [
   { id: 'muse', name: 'Muse AI' },
   { id: 'notion', name: 'Notion' },
   { id: 'devin', name: 'Devin Max' },
+  { id: 'adobe', name: 'Adobe Creative Cloud' },
   { id: 'claude', name: 'Claude', upcoming: true },
   { id: 'grok', name: 'Grok', upcoming: true },
   { id: 'codex-sms', name: 'Codex 接码' },

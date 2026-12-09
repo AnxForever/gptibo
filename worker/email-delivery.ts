@@ -1,4 +1,4 @@
-import { emailProduct, type AdminDelivery, type DeliverySummary } from '../shared/email-products.ts'
+import { emailProduct, isInventoryPlan, type AdminDelivery, type DeliverySummary } from '../shared/email-products.ts'
 import { ApiError, body, json, type Env } from './platform.ts'
 import { getOrder, type Order } from './order-state.ts'
 import { paymentConfigured } from './payments/providers.ts'
@@ -15,7 +15,7 @@ export function emailCheckoutEnabled(env: Env) {
 export async function emailDeliverySummary(env: Env, order: Order): Promise<DeliverySummary | undefined> {
   const product = emailProduct(order.plan); if (!product) return undefined
   const row = await find(env, order.id)
-  const automatic = await env.INTEREST_DB.prepare('SELECT state FROM delivery_supplier_orders WHERE order_id=? UNION ALL SELECT state FROM canboso_orders WHERE order_id=?').bind(order.id, order.id).first<{ state: string }>()
+  const automatic = await env.INTEREST_DB.prepare('SELECT state FROM delivery_supplier_orders WHERE order_id=? UNION ALL SELECT state FROM canboso_orders WHERE order_id=? UNION ALL SELECT state FROM inventory_items WHERE order_id=?').bind(order.id, order.id, order.id).first<{ state: string }>()
   const visible = row && (automatic?.state === 'purchased' || row.status === 'sent') && order.mode === 'live' && !order.is_test && order.payment_status === 'paid' && !order.refund_hold && !order.refunded_cents && !order.redemption_blocked
   return { kind: product.kind, status: row?.status ?? 'waiting', sentAt: row?.sent_at ?? null, ...(automatic ? { automatic: true } : {}), ...(visible ? { value: row.value, instructions: row.instructions } : {}) }
 }
@@ -34,27 +34,26 @@ export function validateValue(kind: 'link' | 'cdk', input: unknown) {
 export async function membershipDeliveryPreview(request: Request, env: Env) {
   if (request.method !== 'POST') throw new ApiError('请通过 POST 发送模板预览。', 405)
   const data = await body(request)
-  if (data.plan !== 'duolingo-12m' && data.plan !== 'gemini-pro-18m' && data.plan !== 'elevenlabs-creator-3m' && data.plan !== 'devin-max-1m' && data.plan !== 'chatgpt-plus-1m') throw new ApiError('请选择多邻国、Gemini、ElevenLabs、Devin 或 ChatGPT 邮件模板。')
+  if (data.plan !== 'duolingo-12m' && data.plan !== 'gemini-pro-18m' && data.plan !== 'elevenlabs-creator-3m' && data.plan !== 'devin-max-1m' && data.plan !== 'chatgpt-plus-1m' && data.plan !== 'adobe-creative-cloud-1m') throw new ApiError('请选择多邻国、Gemini、ElevenLabs、Devin、ChatGPT 或 Adobe 邮件模板。')
   if (typeof data.key !== 'string' || !/^[a-f0-9-]{36}$/.test(data.key)) throw new ApiError('模板预览请求编号无效。')
   if (!env.RESEND_API_KEY || !env.RESEND_FROM) throw new ApiError('邮件服务暂不可用。', 503)
   const plan = await env.INTEREST_DB.prepare('SELECT delivery_instructions FROM catalog_plans WHERE id=?').bind(data.plan).first<{ delivery_instructions: string }>()
   if (!plan) throw new ApiError('未找到套餐。', 404)
-  const value = data.plan === 'duolingo-12m' ? 'https://www.duolingo.com/claim/super?code=PREVIEW-ONLY-NOT-A-REAL-CODE' : data.plan === 'elevenlabs-creator-3m' ? 'preview@example.test:PREVIEW-MAILBOX-PASSWORD:PREVIEW-ACCOUNT-PASSWORD:https://example.test/verify/preview' : data.plan === 'devin-max-1m' ? 'https://example.test/claim/devin-preview' : data.plan === 'chatgpt-plus-1m' ? 'preview@example.test:PREVIEW-PASSWORD:https://example.test/verify/preview' : 'https://example.com/claim/gemini-preview'
+  const value = data.plan === 'duolingo-12m' ? 'https://www.duolingo.com/claim/super?code=PREVIEW-ONLY-NOT-A-REAL-CODE' : data.plan === 'elevenlabs-creator-3m' ? 'preview@example.test:PREVIEW-MAILBOX-PASSWORD:PREVIEW-ACCOUNT-PASSWORD:https://example.test/verify/preview' : data.plan === 'devin-max-1m' ? 'https://example.test/claim/devin-preview' : data.plan === 'chatgpt-plus-1m' ? 'preview@example.test:PREVIEW-PASSWORD:https://example.test/verify/preview' : data.plan === 'adobe-creative-cloud-1m' ? 'preview@example.test\nPREVIEW-PASSWORD\nhttps://example.test/adobe-preview' : 'https://example.com/claim/gemini-preview'
   const message = membershipDeliveryMessage(emailProduct(data.plan)!.kind, 'YMX-PREVIEW', value, plan.delivery_instructions, data.plan)
   try {
     const providerId = await sendMembershipPreviewEmail(env, adminLoginEmail(env), message, data.key)
     return json({ ok: true, to: adminLoginEmail(env), providerId })
   } catch { throw new ApiError('预览邮件结果尚未确认，请用原请求编号核对。', 503) }
 }
-function eligible(order: Order) {
-  return order.mode === 'live' && !order.is_test && order.payment_status === 'paid' && !order.refund_hold && !order.refunded_cents && !order.redemption_blocked && ['session', 'processing'].includes(order.status)
-}
-const eligibilitySql = "mode='live' AND is_test=0 AND payment_status='paid' AND refund_hold=0 AND refunded_cents=0 AND redemption_blocked=0 AND status IN ('session','processing')"
+export const deliveryEligibilitySql = "mode='live' AND is_test=0 AND payment_status='paid' AND refund_hold=0 AND refunded_cents=0 AND redemption_blocked=0 AND status IN ('session','processing')"
+const eligibilitySql = deliveryEligibilitySql
 async function adminView(env: Env, order: Order) {
   const row = await find(env, order.id); const product = emailProduct(order.plan)!
   const defaults = await env.INTEREST_DB.prepare('SELECT delivery_instructions FROM catalog_plans WHERE id=?').bind(order.plan).first<{ delivery_instructions: string }>()
-  const message = row ? JSON.parse(row.mail_body) as { subject: string; html: string; text: string } : null
-  const delivery: AdminDelivery = { ...(await emailDeliverySummary(env, order)), kind: product.kind, status: row?.status ?? 'waiting', sentAt: row?.sent_at ?? null, value: row?.value ?? '', instructions: row?.instructions ?? defaults?.delivery_instructions ?? '', version: row?.version ?? -1, firstAttemptAt: row?.first_attempt_at ?? null, providerId: row?.provider_id ?? null, preview: message ? { subject: message.subject, html: message.html, text: message.text } : null }
+  const inventory = isInventoryPlan(order.plan)
+  const message = row && !inventory ? JSON.parse(row.mail_body) as { subject: string; html: string; text: string } : null
+  const delivery: AdminDelivery = { ...(await emailDeliverySummary(env, order)), kind: product.kind, status: row?.status ?? 'waiting', sentAt: row?.sent_at ?? null, value: inventory ? '' : row?.value ?? '', instructions: row?.instructions ?? defaults?.delivery_instructions ?? '', version: row?.version ?? -1, firstAttemptAt: row?.first_attempt_at ?? null, providerId: row?.provider_id ?? null, preview: message ? { subject: message.subject, html: message.html, text: message.text } : null }
   return json({ delivery, recipient: order.customer_email, orderVersion: order.version })
 }
 async function finish(env: Env, row: Delivery, lease: string, providerId: string | null, actor: string, note: string) {
@@ -65,6 +64,9 @@ async function finish(env: Env, row: Delivery, lease: string, providerId: string
     env.INTEREST_DB.prepare("INSERT INTO order_events(id,order_id,actor,action,from_status,to_status,note,order_version,created_at) SELECT ?,id,?,'email-delivery-sent','processing',status,?,version,? FROM orders WHERE id=? AND last_event_id=?").bind(event, actor, note, now, row.order_id, event),
   ])
   if ((await find(env, row.order_id))?.status !== 'sent') throw new ApiError('发货记录正在核对，请刷新详情。', 409)
+}
+function eligible(order: Order) {
+  return order.mode === 'live' && !order.is_test && order.payment_status === 'paid' && !order.refund_hold && !order.refunded_cents && !order.redemption_blocked && ['session', 'processing'].includes(order.status)
 }
 export async function emailDeliveryRoute(request: Request, env: Env, order: Order, actorOverride?: 'system') {
   const product = emailProduct(order.plan)
@@ -79,6 +81,7 @@ export async function emailDeliveryRoute(request: Request, env: Env, order: Orde
   if (!env.RESEND_API_KEY || !env.RESEND_FROM) throw new ApiError('邮件服务尚未配置。', 503)
   if (data.orderVersion !== order.version || data.version !== (row?.version ?? -1)) throw new ApiError('发货资料或订单已更新，请刷新。', 409)
   if (data.action === 'save') {
+    if (isInventoryPlan(order.plan)) throw new ApiError('本地库存账号资料由系统自动交付，不能手动替换。', 409)
     if (await env.INTEREST_DB.prepare('SELECT order_id FROM delivery_supplier_orders WHERE order_id=? UNION ALL SELECT order_id FROM canboso_orders WHERE order_id=?').bind(order.id, order.id).first()) throw new ApiError('商品由原采购单自动交付，不能替换发货资料。', 409)
     if (order.plan === 'gmail-account') throw new ApiError('Gmail 账号由原采购单自动生成，不能手动替换。', 409)
     if (row && row.status !== 'draft') throw new ApiError('邮件已开始发送，不能替换原发货内容。', 409)

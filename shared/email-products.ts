@@ -18,6 +18,7 @@ export const EMAIL_PRODUCTS = {
   // One manually delivered claim link: payment only reserves the order, staff
   // paste the link in the workspace. `manual` keeps the copy honest.
   'devin-max-1m': { productId: 'devin', name: 'Devin Max 1 个月', kind: 'link', label: '领取链接', duration: '1 个月', manual: true },
+  'adobe-creative-cloud-1m': { productId: 'adobe', name: 'Adobe Creative Cloud 全家桶 1 个月', kind: 'cdk', label: '账号资料', duration: '1 个月', inventory: true },
 } as const
 export type EmailPlan = keyof typeof EMAIL_PRODUCTS
 export const EMAIL_PRODUCT_IDS: ReadonlySet<string> = new Set(Object.values(EMAIL_PRODUCTS).map(product => product.productId))
@@ -28,13 +29,17 @@ export function productNameForPlan(plan: string) {
   return isXGiftPlan(plan) ? 'X Premium' : emailProduct(plan)?.name ?? (plan === 'codex-sms-once' ? 'Codex 接码' : 'ChatGPT')
 }
 export function productNameForId(id: string) {
-  return ({ 'x-premium': 'X Premium', chatgpt: 'ChatGPT', 'codex-sms': 'Codex 接码', gemini: 'Gemini Plus', duolingo: '多邻国', gmail: 'Gmail 账号', elevenlabs: 'ElevenLabs', muse: 'Muse AI', notion: 'Notion', devin: 'Devin Max' } as Record<string, string>)[id] ?? id
+  return ({ 'x-premium': 'X Premium', chatgpt: 'ChatGPT', 'codex-sms': 'Codex 接码', gemini: 'Gemini Plus', duolingo: '多邻国', gmail: 'Gmail 账号', elevenlabs: 'ElevenLabs', muse: 'Muse AI', notion: 'Notion', devin: 'Devin Max', adobe: 'Adobe Creative Cloud' } as Record<string, string>)[id] ?? id
 }
 // Manual plans are pasted by staff after payment; their copy must not promise
 // automatic delivery. `manual` only exists on those entries.
 export function isManualDelivery(plan: string) {
   const product = emailProduct(plan)
   return product !== null && 'manual' in product && product.manual === true
+}
+export function isInventoryPlan(plan: string) {
+  const product = emailProduct(plan)
+  return product !== null && 'inventory' in product && product.inventory === true
 }
 export type DeliverySummary = { automatic?: boolean; value?: string; instructions?: string; kind: 'link' | 'cdk'; status: 'waiting' | 'draft' | 'sending' | 'unknown' | 'sent'; sentAt: number | null }
 export type AdminDelivery = DeliverySummary & { value: string; instructions: string; version: number; firstAttemptAt: number | null; providerId: string | null; preview: { subject: string; html: string; text: string } | null }

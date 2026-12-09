@@ -6,6 +6,7 @@ import { emailProduct } from '../../shared/email-products.ts'
 import { emailCheckoutEnabled } from '../email-delivery.ts'
 import { fulfillGmail, gmailCheckoutEnabled } from '../account_supplier/service.ts'
 import { canbosoCheckoutEnabled, fulfillCanboso } from '../canboso/service.ts'
+import { fulfillInventory, inventoryPaymentEnabled } from '../inventory.ts'
 import { ApiError, body, json, type Env } from '../platform.ts'
 import { getOrder, type Order } from '../order-state.ts'
 import { defaultPaymentProvider, paymentConfigured, paymentMethods, paymentProvider, providerForMethod } from './providers.ts'
@@ -53,6 +54,9 @@ export async function applyPaymentResult(env: Env, p: Payment, result: PaymentRe
   if (paid && order.plan === 'gmail-account') {
     try { await fulfillGmail(env, order.id) } catch { /* Payment stays confirmed; cron reconciles the original purchase. */ }
   }
+  if (paid && order.procurement_kind === 'inventory') {
+    try { await fulfillInventory(env, order.id) } catch { /* Payment stays confirmed; cron reuses the reserved item and frozen draft. */ }
+  }
   if (paid && order.procurement_kind === 'canboso') {
     try { await fulfillCanboso(env, order.id) } catch { /* Payment stays confirmed; cron reconciles the original purchase. */ }
   }
@@ -97,7 +101,7 @@ export async function paymentAction(request: Request, env: Env, order: Order, ad
   if (data.action === 'options') return json({ payment: null, methods: paymentMethods(env) })
   if (order.redemption_blocked && data.action === 'create') throw new ApiError('本订单已禁止再次兑换，请联系支持。', 409)
   if (order.mode !== 'live') throw new ApiError('历史测试记录不能发起收款。', 409)
-  const canCreate = (isXGiftPlan(order.plan) ? xgiftCheckoutEnabled(env) : order.plan === 'gmail-account' ? gmailCheckoutEnabled(env) : isDeliverySupplierPlan(order.plan) ? delivery_supplierCheckoutEnabled(env) : order.procurement_kind === 'canboso' ? canbosoCheckoutEnabled(env) : emailProduct(order.plan) ? emailCheckoutEnabled(env) : env.PAYMENT_CHECKOUT_ENABLED === 'true' && paymentConfigured(env)) || (adminTest && order.is_test === 1 && order.price_cents === 1 && !order.partner_id && env.PAYMENT_TEST_ENABLED === 'true')
+  const canCreate = (isXGiftPlan(order.plan) ? xgiftCheckoutEnabled(env) : order.plan === 'gmail-account' ? gmailCheckoutEnabled(env) : isDeliverySupplierPlan(order.plan) ? delivery_supplierCheckoutEnabled(env) : order.procurement_kind === 'inventory' ? inventoryPaymentEnabled(env) : order.procurement_kind === 'canboso' ? canbosoCheckoutEnabled(env) : emailProduct(order.plan) ? emailCheckoutEnabled(env) : env.PAYMENT_CHECKOUT_ENABLED === 'true' && paymentConfigured(env)) || (adminTest && order.is_test === 1 && order.price_cents === 1 && !order.partner_id && env.PAYMENT_TEST_ENABLED === 'true')
   if (!(await env.INTEREST_LIMITER.limit({ key: 'payment:' + order.owner_hash })).success) throw new ApiError('操作较频繁，请稍后再试。', 429)
   let payment = await findPayment(env, order.id)
   const selectedProvider = data.action === 'create' ? (typeof data.method === 'string' && data.method ? providerForMethod(env, data.method) : defaultPaymentProvider(env)) : null

@@ -154,6 +154,7 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 	procurementService.Store = s
+	procurementService.CredentialSecret = httpConfig.Auth.Secret
 	procurementService.Delivery = delivery.Service{Store: s, Sender: mailSender, Origin: httpConfig.Origin}
 	procurementService.PaymentReady = paymentService.Provider != nil && paymentService.Checkout && paymentService.NotifyOrigin != ""
 	xgiftService, err := config.LoadXGift()
@@ -238,7 +239,7 @@ func run(logger *slog.Logger) error {
 		if len(xgiftService.Clients) > 0 {
 			jobs = append(jobs, worker.Job{Name: "xgift", Wake: true, Interval: 5 * time.Second, Timeout: 4 * time.Minute, Run: xgiftService.Reconcile})
 		}
-		if procurementService.AccountSupplier != nil || procurementService.DeliverySupplier != nil || procurementService.CanbosoEnabled {
+		if procurementService.AccountSupplier != nil || procurementService.DeliverySupplier != nil || procurementService.CanbosoEnabled || procurementService.CredentialSecret != "" {
 			jobs = append(jobs, worker.Job{Name: "procurement", Wake: true, Interval: 5 * time.Second, Timeout: 4 * time.Minute, Run: procurementService.Reconcile})
 		}
 		if rechargeService != nil {

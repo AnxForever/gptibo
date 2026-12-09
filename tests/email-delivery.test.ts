@@ -203,6 +203,7 @@ test('account and link plans carry their own template instead of the generic CDK
     { plan: 'gemini-plus-6m', kind: 'cdk', value: credential, subject: /Gemini Plus 12 个月/, banned: /18 个月|多邻国|兑换 CDK/ },
     { plan: 'muse-account', kind: 'cdk', value: credential, subject: /账号资料已发货/, banned: /多邻国|兑换 CDK|Gemini Pro/ },
     { plan: 'notion-business-3m', kind: 'cdk', value: credential, subject: /账号资料已发货/, banned: /多邻国|兑换 CDK|Gemini Pro/ },
+    { plan: 'adobe-creative-cloud-1m', kind: 'cdk', value: 'adobe@example.test|PW|TOKEN|UUID', subject: /账号资料已发货/, banned: /多邻国|兑换 CDK|Gemini Pro/ },
     { plan: 'devin-max-1m', kind: 'link', value: 'https://claim.example.test/devin/abc', subject: /Devin Max 1 个月/, banned: /Gemini|多邻国|兑换 CDK/ },
   ]
   for (const c of cases) {
@@ -211,6 +212,10 @@ test('account and link plans carry their own template instead of the generic CDK
     assert.doesNotMatch(mail.html + mail.text + mail.subject, c.banned, `${c.plan} leaked generic copy`)
     assert.ok(mail.text.includes(c.value), `${c.plan} dropped the delivered value`)
   }
+  const adobeInstructions = 'Adobe 使用说明：\n1. 整段保存资料。\n2. 使用邮箱和密码登录。'
+  const adobeMail = membershipDeliveryMessage('cdk', 'YMX-ADOBE', 'adobe@example.test|PW|TOKEN|UUID', adobeInstructions, 'adobe-creative-cloud-1m')
+  assert.ok(adobeMail.html.includes('Adobe 使用说明：<br />1. 整段保存资料。<br />2. 使用邮箱和密码登录。'))
+  assert.ok(adobeMail.text.includes(adobeInstructions))
   // A staff-delivered link plan must still refuse a non-HTTPS value.
   assert.throws(() => membershipDeliveryMessage('link', 'YMX-EXAMPLE', 'javascript:alert(1)', '说明', 'devin-max-1m'))
 })

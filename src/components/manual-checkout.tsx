@@ -76,6 +76,19 @@ export function ManualCheckout({ order, open, onUpdated, onOrderUpdated, onOrder
   const refreshButton = <Button variant="ghost" className="flow-refresh-action" disabled={busy || refreshDisabled} onClick={() => void refresh(payment ? 'query' : 'options')}><RefreshCw size={13} className={busy ? 'processing-spinner' : undefined} />{busy ? '正在核对…' : '刷新进度'}</Button>
   return <div className="checkout-body live-checkout" aria-busy={busy}>
     {xgift && <XAccount username={xgift.username} />}
+    {order.delivery?.value && <section className="membership-direct-delivery" aria-label="领取资料">
+      <div className="membership-delivery-head">
+        <span className="membership-delivery-badge"><Check size={13} aria-hidden="true" />商品已发货</span>
+        <span className="membership-delivery-kind">{claimUrl ? '专属领取链接' : deliveryLabel}</span>
+      </div>
+      <pre className="membership-delivery-code">{order.delivery.value}</pre>
+      <div className="membership-delivery-actions">
+        {claimUrl && <Button size="sm" nativeButton={false} render={<a href={claimUrl} target="_blank" rel="noreferrer" />}>立即领取 <ExternalLink size={13} /></Button>}
+        <CopyButton variant={claimUrl ? 'outline' : 'default'} value={order.delivery.value} label={claimUrl ? '复制领取链接' : '复制' + deliveryLabel} />
+      </div>
+      {order.delivery.instructions && <p className="membership-delivery-instructions"><ShieldCheck size={14} aria-hidden="true" /><span>{order.delivery.instructions}</span></p>}
+      <p className="membership-delivery-mail"><Mail size={13} aria-hidden="true" /><span>{order.delivery.status === 'sent' ? '同一份资料已发送至' : order.delivery.status === 'unknown' ? '邮件发送状态待核对，请先保存页面资料，并查看' : '同一份资料正在同步发送至'} <strong>{order.customerEmail}</strong>，请妥善保管，勿转发他人。</span></p>
+    </section>}
     {emailDelivery && !xgift && order.purchaseNote && <details><summary>本订单购买说明</summary><p style={{ whiteSpace: 'pre-line', fontSize: 13 }}>{order.purchaseNote}</p></details>}
     {error && <p role="alert" className="copy-error">{error}</p>}
     {paused ? <div className="order-service-paused">本订单暂时暂停处理，请联系支持或查看售后进度。</div> : <>
@@ -86,19 +99,6 @@ export function ManualCheckout({ order, open, onUpdated, onOrderUpdated, onOrder
       {xgift && payment && order.status === 'pending' && <Button variant="ghost" disabled={busy} onClick={() => void refresh('close')}>关闭未付款订单</Button>}
       {!xgift && order.paymentStatus === 'paid' && <PaymentConfirmed>付款已确认，无需重复支付。</PaymentConfirmed>}
       {!xgift && !order.delivery?.value && ['session', 'processing'].includes(order.status) && <PaymentMessage state="idle" title={emailDelivery ? order.status === 'processing' ? '发货处理中' : '等待邮件发货' : order.status === 'processing' ? '正在人工开通' : '等待人工开通'}>{emailDelivery ? <>付款已确认，{automatic ? '系统将自动交付领取资料至订单页，并同步发送至' : gmail ? '系统将自动发送账号资料及使用说明至' : <>工作人员将把{order.delivery?.kind === 'link' ? '领取链接' : deliveryLabel}与说明发送至</>} <strong>{order.customerEmail}</strong>。请留意收件箱与垃圾邮件。</> : '请通过下方支持入口联系工作人员，提供订单号及要开通的账号。处理结果会更新到本订单。'}</PaymentMessage>}
-      {order.delivery?.value && <section className="membership-direct-delivery" aria-label="领取资料">
-        <div className="membership-delivery-head">
-          <span className="membership-delivery-badge"><Check size={13} aria-hidden="true" />商品已发货</span>
-          <span className="membership-delivery-kind">{claimUrl ? '专属领取链接' : deliveryLabel}</span>
-        </div>
-        <pre className="membership-delivery-code">{order.delivery.value}</pre>
-        <div className="membership-delivery-actions">
-          {claimUrl && <Button size="sm" nativeButton={false} render={<a href={claimUrl} target="_blank" rel="noopener noreferrer" />}>立即领取 <ExternalLink size={13} /></Button>}
-          <CopyButton variant={claimUrl ? 'outline' : 'default'} value={order.delivery.value} label={claimUrl ? '复制领取链接' : '复制' + deliveryLabel} />
-        </div>
-        {order.delivery.instructions && <p className="membership-delivery-instructions"><ShieldCheck size={14} aria-hidden="true" /><span>{order.delivery.instructions}</span></p>}
-        <p className="membership-delivery-mail"><Mail size={13} aria-hidden="true" /><span>{order.delivery.status === 'sent' ? '同一份资料已发送至' : order.delivery.status === 'unknown' ? '邮件发送状态待核对，请先保存页面资料，并查看' : '同一份资料正在同步发送至'} <strong>{order.customerEmail}</strong>，请妥善保管，勿转发他人。</span></p>
-      </section>}
       {!xgift && !order.delivery?.value && order.status === 'success' && <PaymentMessage state="success" title={emailDelivery ? '商品已邮件发货' : '人工开通已完成'}>{emailDelivery ? <>发货邮件已提交邮件服务。请在 <strong>{order.customerEmail}</strong> 查收，并按邮件说明领取。若未收到，请联系支持核对。</> : '请前往 ChatGPT 查看订阅。'}</PaymentMessage>}
       {xgift && (order.status === 'session' || order.status === 'processing' || order.status === 'success' || order.status === 'failed') && <XRechargeStatus status={order.status} state={xgift.state} />}
       {order.status === 'cancelled' && <PaymentMessage state="closed" title="订单已关闭">如已付款，请联系支持核对本订单。</PaymentMessage>}

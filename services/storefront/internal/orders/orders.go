@@ -197,6 +197,7 @@ func (s Service) SettleDue(ctx context.Context) error {
 
 type CreateInput struct {
 	CouponCode               string `json:"couponCode"`
+	InviteCode               string `json:"inviteCode"`
 	ExpectedSupportsWarranty *bool  `json:"expectedSupportsWarranty"`
 	TurnstileToken           string `json:"turnstileToken"`
 	ExpectedFeeBPS           *int64 `json:"expectedFeeBps"`
@@ -214,6 +215,9 @@ func (s Service) Create(ctx context.Context, access Access, in CreateInput) (Ord
 	var out Order
 	if !security.ValidID(in.Key) || len(in.Plan) > 64 || in.Plan == "" {
 		return out, false, fault.New(400, "商品或请求编号无效。")
+	}
+	if strings.HasPrefix(in.Plan, "muse-boost-") && !validMuseInviteCode(in.InviteCode) {
+		return out, false, fault.New(400, "请填写本人 Muse 账户的 6 位邀请码，仅包含字母和数字。")
 	}
 	email, e := auth.Email(in.Email)
 	if e != nil {
@@ -252,6 +256,18 @@ func (s Service) Create(ctx context.Context, access Access, in CreateInput) (Ord
 		}
 		if out.Email == nil || *out.Email != email || out.Plan != in.Plan || !sameString(out.PartnerID, partnerID) || !(sameString(out.StoreID, storeID) || (out.StoreID == nil && out.PartnerID != nil && sameString(out.PartnerID, storeID))) || strings.ToUpper(strings.TrimSpace(in.CouponCode)) != couponCodeValue(out.CouponCode) {
 			return out, false, Conflict()
+		}
+		if strings.HasPrefix(out.Plan, "muse-boost-") {
+			var raw []byte
+			if e = tx.QueryRow(ctx, `SELECT request_body FROM muse_supplier_orders WHERE order_id=$1`, out.ID).Scan(&raw); e != nil {
+				return out, false, e
+			}
+			var body struct {
+				Code string `json:"code"`
+			}
+			if json.Unmarshal(raw, &body) != nil || body.Code != in.InviteCode {
+				return out, false, Conflict()
+			}
 		}
 		if s.Replay != nil {
 			if e = s.Replay(ctx, tx, out, in); e != nil {
@@ -400,6 +416,18 @@ func (s Service) Create(ctx context.Context, access Access, in CreateInput) (Ord
 	}
 	return out, true, tx.Commit(ctx)
 }
+func validMuseInviteCode(code string) bool {
+	if len(code) != 6 {
+		return false
+	}
+	for _, c := range code {
+		if (c < 'A' || c > 'Z') && (c < 'a' || c > 'z') && (c < '0' || c > '9') {
+			return false
+		}
+	}
+	return true
+}
+
 func DemoPlan(plan string) bool {
 	return plan == "plus" || plan == "pro-5x" || plan == "pro-20x" || plan == "pro-25x" || plan == "codex-sms-once"
 }

@@ -3,7 +3,7 @@ import { isXGiftPlan, xUsername } from '../shared/xgift-products.ts'
 import { recoverXGift, fulfillXGift, preflightXGift, xgiftCheckoutEnabled, xgiftSnapshot, xgiftSnapshotStatement, xgiftSummary } from './xgift/service.ts'
 import { xgiftAdmin } from './xgift/admin.ts'
 import { confirmDeliverySupplierNotPurchased, fulfillDeliverySupplier, delivery_supplierAdmin, delivery_supplierCheckoutEnabled, delivery_supplierSnapshot, delivery_supplierSnapshotStatement, retryDeliverySupplierRejectedReceipt } from './delivery_supplier/service.ts'
-import { isMuseSupplierPlan } from './muse_supplier/client.ts'
+import { isMuseBoostPlan, isMuseSupplierPlan } from './muse_supplier/client.ts'
 import { attachMuseSupplierOrder, confirmMuseSupplierNotPurchased, fulfillMuseSupplier, museSupplierAdmin, museSupplierCheckoutEnabled, museSupplierPreflight, museSupplierSnapshot, museSupplierSnapshotStatement } from './muse_supplier/service.ts'
 import { emailProduct, isInventoryPlan } from '../shared/email-products.ts'
 import { emailCheckoutEnabled, emailDeliveryRoute, emailDeliverySummary, membershipDeliveryPreview } from './email-delivery.ts'
@@ -150,12 +150,17 @@ export async function commerce(request: Request, env: Env): Promise<Response> {
       const rateKey = 'orders:' + await hash(request.headers.get('CF-Connecting-IP') ?? 'local')
       if (!(await env.INTEREST_LIMITER.limit({ key: rateKey })).success) throw new ApiError('创建订单较频繁，请稍后再试。', 429)
       if (typeof data.plan !== 'string' || typeof data.key !== 'string' || !/^[a-f0-9-]{36}$/.test(data.key)) throw new ApiError('商品或请求编号无效。')
+      if (isMuseBoostPlan(data.plan) && (typeof data.inviteCode !== 'string' || !/^[A-Za-z0-9]{6}$/.test(data.inviteCode))) throw new ApiError('请填写本人 Muse 账户的 6 位邀请码，仅包含字母和数字。', 400)
       const email = emailValue(data.email)
       const partner = await resolvePartner(env, data.partner)
       const existing = await env.INTEREST_DB.prepare('SELECT * FROM orders WHERE owner_hash=? AND idempotency_key=?').bind(ownerHash, data.key).first<Order>()
       if (existing) {
         if (existing.customer_email !== email || existing.plan !== data.plan || existing.partner_id !== (partner?.id ?? null)) throw new ApiError('请求编号已被另一套餐或商店使用。', 409)
         if (isXGiftPlan(existing.plan) && (await xgiftSummary(env, existing))?.username !== xUsername(data.username)) throw new ApiError('请求编号已绑定其他接收账号。', 409)
+        if (isMuseBoostPlan(existing.plan)) {
+          const row = await env.INTEREST_DB.prepare('SELECT request_body FROM muse_supplier_orders WHERE order_id=?').bind(existing.id).first<{ request_body: string }>()
+          if (!row || (JSON.parse(row.request_body) as { code?: string }).code !== data.inviteCode) throw new ApiError('请求编号已绑定其他邀请码。', 409)
+        }
         return json({ order: await customerOrder(env, existing) })
       }
       const emailDelivery = Boolean(emailProduct(data.plan))
@@ -173,7 +178,7 @@ export async function commerce(request: Request, env: Env): Promise<Response> {
       const price = offer?.price_cents ?? plan.price_cents
       const snapshot = live && !emailDelivery && !isXGiftPlan(plan.id) ? await supplierSnapshot(env, plan.id, price, offer?.cost_cents) : null
       const delivery_supplier = isDeliverySupplierPlan(plan.id) ? await delivery_supplierSnapshot(env, plan.id, price, offer?.cost_cents, plan.delivery_instructions) : null
-      const muse_supplier = isMuseSupplierPlan(plan.id) ? await museSupplierSnapshot(env, plan.id, price, offer?.cost_cents, plan.delivery_instructions) : null
+      const muse_supplier = isMuseSupplierPlan(plan.id) ? await museSupplierSnapshot(env, plan.id, price, offer?.cost_cents, plan.delivery_instructions, typeof data.inviteCode === 'string' ? data.inviteCode : '') : null
       const canboso = plan.id === 'chatgpt-plus-1m' ? await canbosoSnapshot(env, plan.id, price, offer?.cost_cents, plan.delivery_instructions) : null
       const gmail = plan.id === 'gmail-account' ? await gmailSnapshot(env, price, offer?.cost_cents, plan.delivery_instructions) : null
       const xgift = isXGiftPlan(plan.id) ? await xgiftSnapshot(env, ownerHash, data) : null

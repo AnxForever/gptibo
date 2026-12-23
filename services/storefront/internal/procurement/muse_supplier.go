@@ -192,7 +192,8 @@ func (m *MuseSupplier) Call(ctx context.Context, method, path string, payload, o
 }
 
 type pakaiRates struct {
-	IDRPerUSD    float64 `json:"idrPerUsd"`
+	IDRPerUSD    float64   `json:"idrPerUsd"`
+	TokenTiers   [][]int64 `json:"tokenTiers"`
 	MuseAccounts map[string]struct {
 		PriceIDR int64 `json:"priceIdr"`
 		Stock    int64 `json:"stock"`
@@ -208,6 +209,16 @@ type pakaiOrder struct {
 	Status          string              `json:"status"`
 	Accounts        []map[string]string `json:"accounts"`
 	DeliveryContent string              `json:"deliveryContent"`
+}
+
+type pakaiBoost struct {
+	ID            string `json:"id"`
+	JobID         string `json:"jobId"`
+	Status        string `json:"status"`
+	QuantityB     int    `json:"quantityB"`
+	ReservedRp    int64  `json:"reservedRp"`
+	Code          string `json:"code"`
+	FailureReason string `json:"failureReason"`
 }
 
 func (m *MuseSupplier) pakaiCall(ctx context.Context, method, path string, payload, out any) error {
@@ -262,7 +273,7 @@ func (m *MuseSupplier) pakaiRates(ctx context.Context) (pakaiRates, error) {
 	if err := m.pakaiCall(ctx, "GET", "/rates", nil, &out); err != nil {
 		return out, err
 	}
-	if out.IDRPerUSD <= 0 || out.MuseAccounts == nil {
+	if out.IDRPerUSD <= 0 || (out.MuseAccounts == nil && len(out.TokenTiers) == 0) {
 		return out, errors.New("invalid Pakai rates")
 	}
 	return out, nil
@@ -270,6 +281,89 @@ func (m *MuseSupplier) pakaiRates(ctx context.Context) (pakaiRates, error) {
 
 func (m *MuseSupplier) pakaiVND(amount float64, idrPerUSD float64) int64 {
 	return int64(math.Round(amount / idrPerUSD * float64(m.VNDPerUSD)))
+}
+
+func museBoostQuantity(product string) (int, error) {
+	raw, ok := strings.CutPrefix(product, "BOOST_")
+	if !ok {
+		return 0, errors.New("invalid Muse boost product")
+	}
+	raw, ok = strings.CutSuffix(raw, "B")
+	if !ok {
+		return 0, errors.New("invalid Muse boost product")
+	}
+	quantity, err := strconv.Atoi(raw)
+	if err != nil || quantity < 1 || quantity > 30 {
+		return 0, errors.New("invalid Muse boost quantity")
+	}
+	return quantity, nil
+}
+
+func validMuseInviteCode(code string) bool {
+	if len(code) != 6 {
+		return false
+	}
+	for _, c := range code {
+		if (c < 'A' || c > 'Z') && (c < 'a' || c > 'z') && (c < '0' || c > '9') {
+			return false
+		}
+	}
+	return true
+}
+
+func pakaiBoostUnitPrice(tiers [][]int64, quantity int) (int64, error) {
+	for _, tier := range tiers {
+		if len(tier) != 3 || tier[0] < 1 || tier[1] < tier[0] || tier[2] <= 0 {
+			continue
+		}
+		if quantity >= int(tier[0]) && quantity <= int(tier[1]) {
+			return tier[2], nil
+		}
+	}
+	return 0, errors.New("Muse boost rate unavailable")
+}
+
+func (m *MuseSupplier) pakaiBoostView(ctx context.Context, product string, boost pakaiBoost, reservedIDR int64) (MuseOrder, error) {
+	quantity, err := museBoostQuantity(product)
+	if err != nil || boost.QuantityB != quantity || !validMuseInviteCode(boost.Code) {
+		return MuseOrder{}, errors.New("invalid Muse boost response")
+	}
+	id := boost.JobID
+	if id == "" {
+		id = boost.ID
+	}
+	if !identifier.MatchString(id) {
+		return MuseOrder{}, errors.New("invalid Muse boost job identity")
+	}
+	rates, err := m.pakaiRates(ctx)
+	if err != nil {
+		return MuseOrder{}, err
+	}
+	if reservedIDR <= 0 {
+		unit, err := pakaiBoostUnitPrice(rates.TokenTiers, quantity)
+		if err != nil {
+			return MuseOrder{}, err
+		}
+		reservedIDR = unit * int64(quantity)
+	}
+	status := "pending"
+	switch strings.ToLower(boost.Status) {
+	case "done", "completed", "success":
+		status = "completed"
+	case "failed", "cancelled", "canceled":
+		status = "failed"
+	case "refunded":
+		status = "refunded"
+	}
+	items := []string{}
+	if status == "completed" {
+		items = append(items, fmt.Sprintf("Muse Token 代充完成\n邀请码：%s\n数量：%dB\n任务号：%s\n请登录 Muse 查看账户余额。", boost.Code, quantity, id))
+	}
+	return MuseOrder{
+		OrderID: id, ProductID: product, ProductName: "Muse Token Boost",
+		Quantity: quantity, TotalPrice: m.pakaiVND(float64(reservedIDR), rates.IDRPerUSD),
+		Status: status, Items: items, ItemsCount: len(items),
+	}, nil
 }
 
 func (m *MuseSupplier) pakaiOrderView(ctx context.Context, order pakaiOrder) (MuseOrder, error) {
@@ -310,6 +404,18 @@ func (m *MuseSupplier) Products(ctx context.Context) (MuseCatalog, error) {
 		}
 		out := MuseCatalog{Products: []MuseProduct{}, VNDPerUSD: m.VNDPerUSD}
 		for _, upstream := range m.ProductMap {
+			if strings.HasPrefix(upstream, "BOOST_") {
+				quantity, err := museBoostQuantity(upstream)
+				if err != nil {
+					return out, err
+				}
+				unit, err := pakaiBoostUnitPrice(rates.TokenTiers, quantity)
+				if err != nil {
+					return out, err
+				}
+				out.Products = append(out.Products, MuseProduct{ID: upstream, Name: "Muse Token Boost", Price: m.pakaiVND(float64(unit*int64(quantity)), rates.IDRPerUSD), Stock: 1000000, Format: "text"})
+				continue
+			}
 			item, ok := rates.MuseAccounts[upstream]
 			if !ok {
 				continue
@@ -379,18 +485,45 @@ func (m *MuseSupplier) Create(ctx context.Context, product string, quantity int)
 	return out, e
 }
 
+func (m *MuseSupplier) CreateBoost(ctx context.Context, product string, quantity int, code, idempotencyKey string) (MuseOrder, error) {
+	expected, err := museBoostQuantity(product)
+	if err != nil || quantity != expected || !validMuseInviteCode(code) || len(idempotencyKey) < 8 || len(idempotencyKey) > 128 {
+		return MuseOrder{}, errors.New("invalid Muse boost request")
+	}
+	var out struct {
+		Boost pakaiBoost `json:"boost"`
+	}
+	payload := map[string]any{"code": code, "quantityB": quantity, "idempotencyKey": idempotencyKey}
+	if err = m.pakaiCall(ctx, "POST", "/muse-tokens/boost", payload, &out); err != nil {
+		return MuseOrder{}, err
+	}
+	return m.pakaiBoostView(ctx, product, out.Boost, out.Boost.ReservedRp)
+}
+
 func (m *MuseSupplier) Order(ctx context.Context, id string) (MuseOrder, error) {
 	if !identifier.MatchString(id) {
 		return MuseOrder{}, errors.New("invalid supplier order identity")
 	}
 	if m.Provider == "pakai" {
 		var out struct {
-			Order pakaiOrder `json:"order"`
+			Kind  string      `json:"kind"`
+			Order *pakaiOrder `json:"order"`
+			Boost *pakaiBoost `json:"boost"`
 		}
 		if err := m.pakaiCall(ctx, "GET", "/orders/"+url.PathEscape(id), nil, &out); err != nil {
 			return MuseOrder{}, err
 		}
-		return m.pakaiOrderView(ctx, out.Order)
+		if out.Kind == "MUSE_TOKEN" || out.Boost != nil {
+			if out.Boost == nil {
+				return MuseOrder{}, errors.New("invalid Pakai boost order")
+			}
+			product := "BOOST_" + strconv.Itoa(out.Boost.QuantityB) + "B"
+			return m.pakaiBoostView(ctx, product, *out.Boost, 0)
+		}
+		if out.Order == nil {
+			return MuseOrder{}, errors.New("invalid Pakai order")
+		}
+		return m.pakaiOrderView(ctx, *out.Order)
 	}
 	var out struct {
 		Order MuseOrder `json:"order"`
@@ -408,19 +541,31 @@ func (m *MuseSupplier) RecentOrders(ctx context.Context, limit int) ([]MuseOrder
 	if m.Provider == "pakai" {
 		var out struct {
 			Orders []pakaiOrder `json:"orders"`
+			Boosts []pakaiBoost `json:"boosts"`
 		}
 		if err := m.pakaiCall(ctx, "GET", "/orders", nil, &out); err != nil {
 			return nil, err
 		}
-		if out.Orders == nil {
+		if out.Orders == nil && out.Boosts == nil {
 			return nil, errors.New("invalid supplier order history")
 		}
-		items := make([]MuseOrder, 0, min(limit, len(out.Orders)))
+		items := make([]MuseOrder, 0, min(limit, len(out.Orders)+len(out.Boosts)))
 		for _, order := range out.Orders {
 			if len(items) >= limit {
 				break
 			}
 			view, err := m.pakaiOrderView(ctx, order)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, view)
+		}
+		for _, boost := range out.Boosts {
+			if len(items) >= limit {
+				break
+			}
+			product := "BOOST_" + strconv.Itoa(boost.QuantityB) + "B"
+			view, err := m.pakaiBoostView(ctx, product, boost, 0)
 			if err != nil {
 				return nil, err
 			}
@@ -567,7 +712,27 @@ func (s *Service) muse_supplier(ctx context.Context, p Purchase) error {
 			_, e := s.Store.DB.Exec(ctx, `UPDATE muse_supplier_orders SET state='unknown',next_check_at=$1,updated_at=$1 WHERE order_id=$2 AND lease_token=$3 AND supplier_order IS NULL`, time.Now().UnixMilli()+60000, p.ID, p.Lease)
 			return e
 		}
-		created, e := s.MuseSupplier.Create(ctx, *p.Product, 1)
+		var created MuseOrder
+		var e error
+		if strings.HasPrefix(*p.Product, "BOOST_") {
+			var request struct {
+				Code           string `json:"code"`
+				QuantityB      int    `json:"quantityB"`
+				IdempotencyKey string `json:"idempotencyKey"`
+			}
+			if json.Unmarshal([]byte(p.Body), &request) != nil {
+				return errors.New("invalid Muse boost request snapshot")
+			}
+			created, e = s.MuseSupplier.CreateBoost(ctx, *p.Product, request.QuantityB, request.Code, request.IdempotencyKey)
+			if e == nil {
+				_, e = s.Store.DB.Exec(ctx, `UPDATE muse_supplier_orders SET actual_vnd=$1 WHERE order_id=$2 AND lease_token=$3`, created.TotalPrice, p.ID, p.Lease)
+				if e == nil {
+					p.VND = &created.TotalPrice
+				}
+			}
+		} else {
+			created, e = s.MuseSupplier.Create(ctx, *p.Product, 1)
+		}
 		if e != nil {
 			return e
 		}
@@ -584,11 +749,22 @@ func (s *Service) muse_supplier(ctx context.Context, p Purchase) error {
 	if e != nil {
 		return e
 	}
+	if strings.HasPrefix(*p.Product, "BOOST_") && p.VND != nil {
+		result.TotalPrice = *p.VND
+	}
 	return s.settleMuse(ctx, p, result)
 }
 
 func (s *Service) settleMuse(ctx context.Context, p Purchase, result MuseOrder) error {
-	if p.Supplier == nil || result.OrderID != *p.Supplier || (result.ProductID != "" && result.ProductID != *p.Product) || result.Quantity != 1 || result.TotalPrice <= 0 || result.TotalPrice > p.Ceiling {
+	expectedQuantity := 1
+	if strings.HasPrefix(*p.Product, "BOOST_") {
+		var err error
+		expectedQuantity, err = museBoostQuantity(*p.Product)
+		if err != nil {
+			return err
+		}
+	}
+	if p.Supplier == nil || result.OrderID != *p.Supplier || (result.ProductID != "" && result.ProductID != *p.Product) || result.Quantity != expectedQuantity || result.TotalPrice <= 0 || result.TotalPrice > p.Ceiling {
 		return errors.New("supplier order identity or amount mismatch")
 	}
 	if result.Status == "pending" {

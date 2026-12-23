@@ -166,6 +166,60 @@ func TestPakaiMuseSupplierAdaptsRatesBalanceOrdersAndDelivery(t *testing.T) {
 	}
 }
 
+func TestPakaiMuseSupplierBoostRatesCreateAndPoll(t *testing.T) {
+	var createPayload map[string]any
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer fixture-key" {
+			t.Fatal("missing Pakai bearer key")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/rates":
+			_, _ = io.WriteString(w, `{"ok":true,"data":{"idrPerUsd":20000,"tokenTiers":[[1,29,750],[30,30,650]],"museAccounts":{}}}`)
+		case "/api/v1/muse-tokens/boost":
+			_ = json.NewDecoder(r.Body).Decode(&createPayload)
+			_, _ = io.WriteString(w, `{"ok":true,"data":{"boost":{"jobId":"boost-job-1","status":"running","quantityB":5,"reservedRp":3750,"code":"ABC123"}}}`)
+		case "/api/v1/orders/boost-job-1":
+			_, _ = io.WriteString(w, `{"ok":true,"data":{"kind":"MUSE_TOKEN","boost":{"id":"boost-job-1","quantityB":5,"status":"done","code":"ABC123","failureReason":null}}}`)
+		default:
+			t.Fatal("unexpected Pakai path", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+	client, err := NewPakaiMuseSupplier(server.URL+"/api/v1", "fixture-key", map[string]string{"muse-boost-5b": "BOOST_5B"}, 26000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.HTTP = server.Client()
+	catalog, err := client.Products(context.Background())
+	if err != nil || len(catalog.Products) != 1 || catalog.Products[0].Price != 4875 {
+		t.Fatal("Pakai boost catalog conversion failed", err, catalog)
+	}
+	created, err := client.CreateBoost(context.Background(), "BOOST_5B", 5, "ABC123", "pakai-boost-fixture")
+	if err != nil || created.OrderID != "boost-job-1" || created.Status != "pending" || created.Quantity != 5 || created.TotalPrice != 4875 {
+		t.Fatal("Pakai boost create adaptation failed", err, created)
+	}
+	if createPayload["code"] != "ABC123" || createPayload["quantityB"] != float64(5) || createPayload["idempotencyKey"] != "pakai-boost-fixture" {
+		t.Fatal("Pakai boost create payload changed", createPayload)
+	}
+	detail, err := client.Order(context.Background(), "boost-job-1")
+	if err != nil || detail.Status != "completed" || len(detail.Items) != 1 || !strings.Contains(detail.Items[0], "ABC123") || !strings.Contains(detail.Items[0], "5B") {
+		t.Fatal("Pakai boost poll failed", err, detail)
+	}
+}
+
+func TestMuseBoostQuantityAndInviteCodeValidation(t *testing.T) {
+	if quantity, err := museBoostQuantity("BOOST_30B"); err != nil || quantity != 30 {
+		t.Fatal("boost quantity parse failed", quantity, err)
+	}
+	if _, err := museBoostQuantity("BOOST_31B"); err == nil {
+		t.Fatal("invalid boost quantity accepted")
+	}
+	if !validMuseInviteCode("Ab12xy") || validMuseInviteCode("ABC-12") || validMuseInviteCode("ABC12") {
+		t.Fatal("invite code validation changed")
+	}
+}
+
 func TestMuseSupplierErrorResponsesDoNotExposeUpstreamBody(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)

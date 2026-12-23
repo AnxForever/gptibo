@@ -17,6 +17,7 @@ import { PurchaseWorkspace } from '@/components/purchase-workspace'
 import { RechargeGuide } from '@/components/recharge-guide'
 import { PRODUCTS, SMS_STEPS, productPlans, productForPlan, readPage } from '@/lib/products'
 import { EMAIL_PRODUCT_IDS, isManualDelivery as planNeedsStaff } from '../shared/email-products'
+import { isMuseBoostPlan } from '../shared/muse-boost'
 import { orderLabel, ORDER_PLANS, type OrderAction, type PlanId } from '@/lib/demo-orders'
 import { applyAppearance } from '@/lib/appearance'
 import { useScrollReveal } from '@/lib/use-scroll-reveal'
@@ -45,7 +46,7 @@ const smsFaq = [
 ]
 const generalFaq = [
   ['如何购买？', '选择服务，再进入详情页选择套餐。下单需填写可接收邮件的邮箱，服务开放情况以商品详情为准。'],
-  ['目前有哪些商品？', 'ElevenLabs Creator 3 个月、Gemini Plus 12 个月、Muse AI 成品号与新用户邀请协助、Notion Business 3 个月已上架；成品号付款后自动交付账号资料，邀请协助由工作人员邮件交付邀请码与说明。Devin Max 1 个月限量 1 份，付款后由工作人员交付开通链接；ChatGPT 提供 Plus 1 个月成品号，付款后邮件交付账号资料；多邻国提供 1 年会员，通过邮件发货；Gmail 提供美国个人白号，付款后自动邮件发货；Codex 提供按次接码。Claude 与 Grok 待上架，可登记上线提醒。'],
+  ['目前有哪些商品？', 'ElevenLabs Creator 3 个月、Gemini Plus 12 个月、Muse AI 成品号、Token 代充与新用户邀请协助、Notion Business 3 个月已上架；成品号付款后自动交付账号资料，Token 代充提交本人邀请码后自动处理，邀请协助由工作人员邮件交付邀请码与说明。Devin Max 1 个月限量 1 份，付款后由工作人员交付开通链接；ChatGPT 提供 Plus 1 个月成品号，付款后邮件交付账号资料；多邻国提供 1 年会员，通过邮件发货；Gmail 提供美国个人白号，付款后自动邮件发货；Codex 提供按次接码。Claude 与 Grok 待上架，可登记上线提醒。'],
   ['在哪里查看结果？', '通过「我的订单」查看进度或继续服务。订单保存在服务器，也可通过下单邮箱验证找回。'],
   ['退款如何处理？', '在原订单申请售后，平台审核后安排退款。未交付或交付失败可申请全额退款，已完成订单按实际情况审核。'],
 ]
@@ -89,7 +90,8 @@ function App() {
   const isGmail = product.id === 'gmail'
   const isEmailProduct = EMAIL_PRODUCT_IDS.has(product.id)
   const museInvite = plan.id === 'muse-invite-assist'
-  const isAccountDelivery = isGmail || (['elevenlabs', 'chatgpt', 'gemini', 'muse', 'adobe'].includes(product.id) && !museInvite)
+  const museBoost = isMuseBoostPlan(plan.id)
+  const isAccountDelivery = isGmail || (['elevenlabs', 'chatgpt', 'gemini', 'muse', 'adobe'].includes(product.id) && !museInvite && !museBoost)
   // The delivery guide is shared by every account-shaped product; each one has a
   // different after-sales promise, so keep the last step honest per product.
   const accountDeliveryNote = product.id === 'elevenlabs'
@@ -99,6 +101,8 @@ function App() {
       : product.id === 'muse'
         ? plan.id === 'muse-invite-assist'
           ? '邀请码与兑换说明将人工发送至下单邮箱。请自行注册 Muse 新账号，并在 48 小时内兑换；实际 token 以 Muse 到账为准。'
+          : museBoost
+            ? '付款后系统将使用你填写的本人 Muse 邀请码自动补充 Token，完成状态与结果可在原订单查看。'
           : plan.id === 'muse-2b'
             ? '收到账号资料后请尽快登录；2B 套餐提供 2 小时登录质保，首次登录即结束质保。'
             : '成品号属于非官方转售账号，可能被平台限制或封禁；收到后请使用干净 IP 尽快登录并自行核对结果。'
@@ -141,7 +145,7 @@ function App() {
   const beginPurchase = () => { if (productHidden) return; setPurchaseDraft({ plan: plan.id, price: plan.price, purchaseNote: store.catalog.find(item => item.id === plan.id)?.purchase_note, supportsWarranty: store.catalog.find(item => item.id === plan.id)?.supports_warranty !== false }); setAcceptedPlan(null); setEmailOpen(true); setPurchaseNoticeOpen(true); setCheckoutOpen(true) }
   // Preserve the current step until the popup finishes its exit transition.
   const changeCheckoutOpen = (open: boolean) => { setCheckoutOpen(open) }
-  const create = async (email: string, username?: string, preflightToken?: string, paymentMethod?: string, expectedFeeBps?: number, turnstileToken?: string, couponCode?: string, couponPrice?: number) => { if (acceptedPlan !== purchaseDraft.plan) { setPurchaseNoticeOpen(true); return } const order = await store.create(purchaseDraft.plan, couponPrice ?? purchaseDraft.price, email, username, preflightToken, paymentMethod, expectedFeeBps, turnstileToken, purchaseDraft.supportsWarranty, couponCode); if (order) { setEmailOpen(false); setActiveId(order.id); setCheckoutOpen(true) } }
+  const create = async (email: string, username?: string, preflightToken?: string, paymentMethod?: string, expectedFeeBps?: number, turnstileToken?: string, couponCode?: string, couponPrice?: number, inviteCode?: string) => { if (acceptedPlan !== purchaseDraft.plan) { setPurchaseNoticeOpen(true); return } const order = await store.create(purchaseDraft.plan, couponPrice ?? purchaseDraft.price, email, username, preflightToken, paymentMethod, expectedFeeBps, turnstileToken, purchaseDraft.supportsWarranty, couponCode, inviteCode); if (order) { setEmailOpen(false); setActiveId(order.id); setCheckoutOpen(true) } }
   const onAction = (id: string, action: OrderAction) => { void store.action(id, action) }
   const filtered = orders.filter(o => o.id.toLowerCase().includes(query.toLowerCase().trim()) && (filter === 'all' || (filter === 'refund' ? Boolean(o.refundHold || o.refundedCents) : filter === 'active' ? ['pending', 'session', 'processing', 'failed'].includes(o.status) && (o.refundedCents ?? 0) < Math.round(o.price * 100) : o.status === 'success' && (o.refundedCents ?? 0) < Math.round(o.price * 100))))
   if (store.shopUnavailable) return <main className="empty-orders page-width"><div className="brand footer-brand"><ShopBrand name={t('商店')} /></div><h1>{t('这间商店暂不可用')}</h1><p>{t('推广链接可能有误，或代理已暂停服务。已有订单仍可在平台查询。')}</p><div className="unavailable-shop-links"><a href="/">{t('返回平台商店')}<ArrowRight size={15} /></a><a href="/orders">{t('查询已有订单')}<ArrowRight size={15} /></a></div></main>

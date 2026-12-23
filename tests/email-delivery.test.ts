@@ -224,6 +224,7 @@ test('account and link plans carry their own template instead of the generic CDK
     { plan: 'muse-2b', kind: 'cdk', value: credential, subject: /账号资料已发货/, banned: /多邻国|兑换 CDK|Gemini Pro/ },
     { plan: 'muse-31b', kind: 'cdk', value: credential, subject: /账号资料已发货/, banned: /多邻国|兑换 CDK|Gemini Pro/ },
     { plan: 'muse-invite-assist', kind: 'cdk', value: 'PREVIEW-INVITE-CODE', subject: /Muse 新用户邀请码已发货/, banned: /账号资料|兑换 CDK|多邻国/ },
+    { plan: 'muse-boost-1b', kind: 'cdk', value: 'Muse Token 代充完成\n邀请码：ABC123\n数量：1B\n任务号：PREVIEW', subject: /Muse Token 代充完成/, banned: /账号资料|兑换 CDK|多邻国/ },
     { plan: 'notion-business-3m', kind: 'cdk', value: credential, subject: /账号资料已发货/, banned: /多邻国|兑换 CDK|Gemini Pro/ },
     { plan: 'adobe-creative-cloud-1m', kind: 'cdk', value: 'adobe@example.test|PW|TOKEN|UUID', subject: /账号资料已发货/, banned: /多邻国|兑换 CDK|Gemini Pro/ },
     { plan: 'devin-max-1m', kind: 'link', value: 'https://claim.example.test/devin/abc', subject: /Devin Max 1 个月/, banned: /Gemini|多邻国|兑换 CDK/ },

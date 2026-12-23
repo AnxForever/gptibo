@@ -16,6 +16,10 @@ export const EMAIL_PRODUCTS = {
   'muse-2b': { productId: 'muse', name: 'Muse AI · 2B Tokens', kind: 'cdk', label: '账号资料', duration: '2B Tokens' },
   'muse-31b': { productId: 'muse', name: 'Muse AI · 31B Tokens', kind: 'cdk', label: '账号资料', duration: '31B Tokens' },
   'muse-invite-assist': { productId: 'muse', name: 'Muse AI · 新用户邀请协助', kind: 'cdk', label: '邀请码与兑换说明', duration: '1 个邀请码', manual: true },
+  'muse-boost-1b': { productId: 'muse', name: 'Muse AI · 1B Token 代充', kind: 'cdk', label: '代充结果', duration: '1B Token' },
+  'muse-boost-5b': { productId: 'muse', name: 'Muse AI · 5B Token 代充', kind: 'cdk', label: '代充结果', duration: '5B Token' },
+  'muse-boost-10b': { productId: 'muse', name: 'Muse AI · 10B Token 代充', kind: 'cdk', label: '代充结果', duration: '10B Token' },
+  'muse-boost-30b': { productId: 'muse', name: 'Muse AI · 30B Token 代充', kind: 'cdk', label: '代充结果', duration: '30B Token' },
   // The supplier calls this an onboarding hand-off rather than an account, so
   // the label stays neutral: credentials and invite links both read correctly.
   'notion-business-3m': { productId: 'notion', name: 'Notion Business 3 个月', kind: 'cdk', label: '开通资料', duration: '3 个月' },

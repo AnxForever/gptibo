@@ -39,7 +39,7 @@ export function useStore(page: string) {
   const mutation = useRef(false)
   const fetching = useRef<number | undefined>(undefined)
   const generation = useRef(0)
-  const retryCreate = useRef<{ plan: PlanId; price: number; email: string; username?: string; couponCode?: string; key: string } | undefined>(undefined)
+  const retryCreate = useRef<{ plan: PlanId; price: number; email: string; username?: string; couponCode?: string; inviteCode?: string; key: string } | undefined>(undefined)
   const pollingPeriod = orderPollingPeriod(orders, page, pollingClock)
   const refresh = useCallback(async (force = false) => {
     if (mutation.current || (fetching.current !== undefined && !force)) return
@@ -82,12 +82,12 @@ export function useStore(page: string) {
     } catch (e) { setError(errorMessage(e)); return undefined }
     finally { mutation.current = false; setBusy(false); setPendingAction(undefined) }
   }
-  const create = async (plan: PlanId, price: number, email: string, username?: string, preflightToken?: string, paymentMethod?: string, expectedFeeBps?: number, turnstileToken?: string, expectedSupportsWarranty = true, couponCode?: string) => {
+  const create = async (plan: PlanId, price: number, email: string, username?: string, preflightToken?: string, paymentMethod?: string, expectedFeeBps?: number, turnstileToken?: string, expectedSupportsWarranty = true, couponCode?: string, inviteCode?: string) => {
     if (!ready) { setError('订单服务尚未就绪，请稍后重试。'); return }
     if (!checkoutEnabled) { setError('该服务暂未开放购买，请稍后再来。'); return }
-    if (!retryCreate.current || retryCreate.current.plan !== plan || retryCreate.current.price !== price || retryCreate.current.email !== email || retryCreate.current.username !== username || retryCreate.current.couponCode !== couponCode) retryCreate.current = { plan, price, email, username, couponCode, key: crypto.randomUUID() }
+    if (!retryCreate.current || retryCreate.current.plan !== plan || retryCreate.current.price !== price || retryCreate.current.email !== email || retryCreate.current.username !== username || retryCreate.current.couponCode !== couponCode || retryCreate.current.inviteCode !== inviteCode) retryCreate.current = { plan, price, email, username, couponCode, inviteCode, key: crypto.randomUUID() }
     const attempt = retryCreate.current
-    const result = await mutate(() => api('/api/orders', { couponCode, email, plan, username, preflightToken, paymentMethod, expectedFeeBps, turnstileToken, expectedSupportsWarranty, expectedPrice: Math.round(price * 100), key: attempt.key, partner: shopSlug }))
+    const result = await mutate(() => api('/api/orders', { couponCode, email, plan, username, preflightToken, paymentMethod, expectedFeeBps, turnstileToken, expectedSupportsWarranty, inviteCode, expectedPrice: Math.round(price * 100), key: attempt.key, partner: shopSlug }))
     if (result) retryCreate.current = undefined
     return result
   }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"strings"
 	"sync"
 	"time"
 
@@ -447,13 +448,16 @@ func quoteError(e error) error {
 	}
 	return e
 }
-func (s *Service) Snapshot(ctx context.Context, tx pgx.Tx, o orders.Order, _ orders.CreateInput) error {
+func (s *Service) Snapshot(ctx context.Context, tx pgx.Tx, o orders.Order, in orders.CreateInput) error {
 	// The order already snapshots the catalogue supplier. Prefer it so a cold
 	// supply cache cannot consume another pooled connection while this checkout
 	// transaction is open (which can deadlock under concurrent checkouts).
 	kind := o.ProcurementKind
 	if kind == "" {
 		kind = s.kind(ctx, o.Plan)
+	}
+	if strings.HasPrefix(o.Plan, "muse-boost-") && !validMuseInviteCode(in.InviteCode) {
+		return fault.New(400, "请填写本人 Muse 账户的 6 位邀请码，仅包含字母和数字。")
 	}
 	if kind == "inventory" {
 		if !s.inventoryConfigured() {
@@ -501,7 +505,16 @@ func (s *Service) Snapshot(ctx context.Context, tx pgx.Tx, o orders.Order, _ ord
 		if quoted.Product == "" || quoted.VNDPerUSD <= 0 {
 			return fault.New(503, "供应商商品或汇率暂不可用。")
 		}
-		body := raw(map[string]any{"product_id": quoted.Product, "quantity": 1})
+		var body string
+		if strings.HasPrefix(quoted.Product, "BOOST_") {
+			quantity, err := museBoostQuantity(quoted.Product)
+			if err != nil {
+				return err
+			}
+			body = raw(map[string]any{"code": in.InviteCode, "quantityB": quantity, "idempotencyKey": "pakai-boost-" + o.ID})
+		} else {
+			body = raw(map[string]any{"product_id": quoted.Product, "quantity": 1})
+		}
 		_, e = tx.Exec(ctx, `INSERT INTO muse_supplier_orders(order_id,product_id,credential_hash,api_base,request_key,request_body,max_vnd,cny_per_usd,vnd_per_usd,instructions,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, o.ID, quoted.Product, security.Hash(s.MuseSupplier.Key), s.MuseSupplier.Base, "ms_"+o.ID, body, usdCeiling, s.MuseFX, quoted.VNDPerUSD, instructions, time.Now().UnixMilli())
 	default:
 		// Only the two documented fields: upstreams reject unknown parameters.

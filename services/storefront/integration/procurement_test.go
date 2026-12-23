@@ -335,6 +335,64 @@ func TestMuseSupplierLowMarginBlocksCheckout(t *testing.T) {
 	}
 }
 
+func TestPakaiMuseBoostUsesInviteCodeAndDeliversCompletedJob(t *testing.T) {
+	owner, app, a, h, authMail := identityFixture(t)
+	_ = login(t, h, authMail, "admin", "")
+	sender := &frozenMail{}
+	client, _ := procurement.NewPakaiMuseSupplier("https://pakai.example.test/api/v1", "fixture-key", map[string]string{"muse-boost-1b": "BOOST_1B"}, 26000)
+	createCalls, pollCalls := 0, 0
+	client.HTTP.Transport = rechargeTransport(func(r *http.Request) (*http.Response, error) {
+		if r.Header.Get("Authorization") != "Bearer fixture-key" {
+			t.Fatal("missing Pakai bearer key")
+		}
+		var data any
+		switch r.URL.Path {
+		case "/api/v1/rates":
+			data = map[string]any{"ok": true, "data": map[string]any{"idrPerUsd": 20000, "tokenTiers": [][]int64{{1, 29, 750}, {30, 30, 650}}, "museAccounts": map[string]any{}}}
+		case "/api/v1/account/balance":
+			data = map[string]any{"ok": true, "data": map[string]any{"availableRp": 100000}}
+		case "/api/v1/muse-tokens/boost":
+			createCalls++
+			body, _ := io.ReadAll(r.Body)
+			var payload map[string]any
+			if json.Unmarshal(body, &payload) != nil || payload["code"] != "ABC123" || payload["quantityB"] != float64(1) || !strings.HasPrefix(payload["idempotencyKey"].(string), "pakai-boost-") {
+				t.Fatal("Pakai boost payload changed", string(body))
+			}
+			data = map[string]any{"ok": true, "data": map[string]any{"boost": map[string]any{"jobId": "boost-job-1", "status": "running", "quantityB": 1, "reservedRp": 750, "code": "ABC123"}}}
+		case "/api/v1/orders/boost-job-1":
+			pollCalls++
+			data = map[string]any{"ok": true, "data": map[string]any{"kind": "MUSE_TOKEN", "boost": map[string]any{"id": "boost-job-1", "quantityB": 1, "status": "done", "code": "ABC123"}}}
+		default:
+			t.Fatal("unexpected Pakai path", r.URL.Path)
+		}
+		b, _ := json.Marshal(data)
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(b)))}, nil
+	})
+	pay := payments.Service{Store: app, Provider: &paymentFake{account: "fixture"}, Checkout: true, NotifyOrigin: testOrigin}
+	service := &procurement.Service{Store: app, Auth: a, Delivery: delivery.Service{Store: app, Sender: sender, Origin: testOrigin}, EmailEnabled: true, PaymentReady: true, MuseEnabled: true, MuseSupplier: client, MuseFX: 7.1}
+	router := httpapi.Router(app, "fixture", slog.New(slog.NewTextHandler(io.Discard, nil)), httpapi.Options{Origin: testOrigin, Auth: a, MailSender: sender, Payments: &pay, Procurement: service})
+	buyer := &http.Cookie{Name: "__Host-sf_buyer", Value: security.Token()}
+	out := object(t, request(router, "POST", "/api/orders", map[string]any{"plan": "muse-boost-1b", "email": "buyer@example.test", "inviteCode": "ABC123", "key": security.ID(), "expectedPrice": 50}, buyer), 201)["order"].(map[string]any)
+	id := out["id"].(string)
+	execSQL(t, owner, `UPDATE orders SET payment_status='paid',status='session' WHERE id=$1`, id)
+	if e := service.Fulfill(context.Background(), id); e != nil || createCalls != 1 {
+		t.Fatal("Pakai boost create failed", e, createCalls)
+	}
+	execSQL(t, owner, `UPDATE muse_supplier_orders SET next_check_at=0 WHERE order_id=$1`, id)
+	if e := service.Fulfill(context.Background(), id); e != nil {
+		t.Fatal("Pakai boost poll failed", e)
+	}
+	o, e := orders.Get(context.Background(), app.DB, id, nil, false)
+	if e != nil || o.Status != "success" || createCalls != 1 || pollCalls != 1 || len(sender.bodies) != 1 {
+		t.Fatal("Pakai boost did not deliver exactly once", e, o.Status, createCalls, pollCalls, len(sender.bodies))
+	}
+	view := object(t, request(router, "GET", "/api/orders/"+id, nil, buyer), 200)["order"].(map[string]any)
+	value := view["delivery"].(map[string]any)["value"].(string)
+	if !strings.Contains(value, "ABC123") || !strings.Contains(value, "1B") {
+		t.Fatal("Pakai boost delivery missing result", value)
+	}
+}
+
 func TestDeliverySupplierReceiptRecoveryRequiresExactRejectedAttempt(t *testing.T) {
 	owner, app, a, h, authMail := identityFixture(t)
 	admin := login(t, h, authMail, "admin", "")

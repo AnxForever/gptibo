@@ -3,24 +3,26 @@ import { getOrder, type Order } from '../order-state.ts'
 import { emailCheckoutEnabled, sendSavedDelivery } from '../email-delivery.ts'
 import { emailProduct } from '../../shared/email-products.ts'
 import { membershipDeliveryMessage } from '../email.ts'
-import { MuseInsufficientBalance, MuseOrderNotFound, MuseOutOfStock, actualCost, balance, configuration, create, credentialHash, isMuseSupplierPlan, localCostCeiling, mappings, order as supplierOrder, products, purchaseReceipt, rate, recentOrders, resolveProduct, validateMuseValue, validateProduct, type SupplierOrder } from './client.ts'
+import { MuseInsufficientBalance, MuseOrderNotFound, MuseOutOfStock, actualCost, balance, boostQuantity, configuration, create, createBoost, credentialHash, isMuseBoostPlan, isMuseSupplierPlan, localCostCeiling, mappings, order as supplierOrder, products, purchaseReceipt, rate, recentOrders, resolveProduct, validateMuseValue, validateProduct, type SupplierOrder } from './client.ts'
 
 type Purchase = { order_id: string; product_id: string; credential_hash: string; api_base: string; request_key: string; request_body: string; max_vnd: number; cny_per_usd: number; vnd_per_usd: number; instructions: string; state: string; supplier_order: string | null; actual_vnd: number | null; actual_usd_cents: number | null; actual_usd_micros: number | null; actual_cost_cents: number | null; value: string | null; attempted_at: number | null; lease_token: string | null; lease_until: number; next_check_at: number; updated_at: number }
-type Snapshot = { productId: string; fingerprint: string; base: string; ceiling: number; fx: number; vndPerUsd: number; instructions: string }
+type Snapshot = { productId: string; fingerprint: string; base: string; ceiling: number; fx: number; vndPerUsd: number; instructions: string; requestBody: Record<string, unknown> }
 const find = (env: Env, id: string) => env.INTEREST_DB.prepare('SELECT * FROM muse_supplier_orders WHERE order_id=?').bind(id).first<Purchase>()
 const eligibility = "mode='live' AND is_test=0 AND payment_status='paid' AND refund_hold=0 AND refunded_cents=0 AND redemption_blocked=0 AND status IN ('session','processing')"
 export function museSupplierCheckoutEnabled(env: Env) {
   try { configuration(env); return env.MUSE_SUPPLIER_CHECKOUT_ENABLED === 'true' && rate(env) > 0 && emailCheckoutEnabled(env) } catch { return false }
 }
 const minMarginCents = 10
-export async function museSupplierSnapshot(env: Env, plan: string, sale: number, supply: number | undefined, instructions: string): Promise<Snapshot> {
+export async function museSupplierSnapshot(env: Env, plan: string, sale: number, supply: number | undefined, instructions: string, inviteCode = ''): Promise<Snapshot> {
   if (!isMuseSupplierPlan(plan) || !museSupplierCheckoutEnabled(env)) throw new ApiError('该商品自动发货暂未开放。', 409)
+  if (isMuseBoostPlan(plan) && !/^[A-Za-z0-9]{6}$/.test(inviteCode)) throw new ApiError('请填写本人 Muse 账户的 6 位邀请码，仅包含字母和数字。', 400)
   const mapping = mappings[plan], fx = rate(env), productId = resolveProduct(env, plan), catalog = await products(env)
   validateProduct(catalog.products, productId, mapping.maxVnd)
   const product = catalog.products.find(item => item.id === productId)!
   const cost = localCostCeiling(product.price, catalog.usdt_rate, fx)
   if (cost + minMarginCents > sale || (supply !== undefined && (cost >= supply || supply > sale))) throw new ApiError('采购成本与售价不匹配。', 409)
-  return { productId, fingerprint: await credentialHash(env), base: configuration(env).base, ceiling: mapping.maxVnd, fx, vndPerUsd: catalog.usdt_rate, instructions }
+  const requestBody = isMuseBoostPlan(plan) ? { code: inviteCode, quantityB: (mappings[plan] as { quantityB: number }).quantityB, idempotencyKey: 'pakai-boost-' + crypto.randomUUID() } : { product_id: productId, quantity: 1 }
+  return { productId, fingerprint: await credentialHash(env), base: configuration(env).base, ceiling: mapping.maxVnd, fx, vndPerUsd: catalog.usdt_rate, instructions, requestBody }
 }
 export async function museSupplierPreflight(env: Env, plan: string) {
   if (!isMuseSupplierPlan(plan) || !museSupplierCheckoutEnabled(env)) throw new ApiError('Muse 自动发货未配置。', 409)
@@ -40,7 +42,7 @@ export async function museSupplierPreflight(env: Env, plan: string) {
 }
 export function museSupplierSnapshotStatement(env: Env, id: string, s: Snapshot): Statement {
   return env.INTEREST_DB.prepare('INSERT INTO muse_supplier_orders(order_id,product_id,credential_hash,api_base,request_key,request_body,max_vnd,cny_per_usd,vnd_per_usd,instructions,updated_at) SELECT id,?,?,?,?,?,?,?,?,?,? FROM orders WHERE id=? ON CONFLICT DO NOTHING')
-    .bind(s.productId, s.fingerprint, s.base, purchaseReceipt(id), JSON.stringify({ product_id: s.productId, quantity: 1 }), s.ceiling, s.fx, s.vndPerUsd, s.instructions, Date.now(), id)
+    .bind(s.productId, s.fingerprint, s.base, purchaseReceipt(id), JSON.stringify(s.requestBody), s.ceiling, s.fx, s.vndPerUsd, s.instructions, Date.now(), id)
 }
 async function prepareDelivery(env: Env, row: Purchase, lease: string) {
   if (!row.value || !env.RESEND_FROM) return
@@ -67,7 +69,8 @@ async function rejectPurchase(env: Env, row: Purchase, lease: string) {
   ])
 }
 async function settle(env: Env, row: Purchase, lease: string, result: SupplierOrder) {
-  if (!result || result.order_id !== row.supplier_order || (result.product_id !== undefined && result.product_id !== row.product_id) || result.quantity !== 1 || !Number.isSafeInteger(result.total_price) || result.total_price <= 0 || result.total_price > row.max_vnd) throw new ApiError('Muse 原采购订单信息待核对。', 409)
+  const expectedQuantity = row.product_id.startsWith('BOOST_') ? boostQuantity(row.product_id) : 1
+  if (!result || result.order_id !== row.supplier_order || (result.product_id !== undefined && result.product_id !== row.product_id) || result.quantity !== expectedQuantity || !Number.isSafeInteger(result.total_price) || result.total_price <= 0 || result.total_price > row.max_vnd) throw new ApiError('Muse 原采购订单信息待核对。', 409)
   if (result.status === 'pending') { await deferPurchase(env, row, lease); return }
   if (result.status === 'failed' || result.status === 'refunded' || result.status === 'cancelled') { await rejectPurchase(env, row, lease); return }
   if (result.status !== 'completed') throw new ApiError('Muse 供应商订单状态待核对。', 409)
@@ -110,7 +113,15 @@ export async function fulfillMuseSupplier(env: Env, id: string) {
         await env.INTEREST_DB.prepare("UPDATE muse_supplier_orders SET state='unknown',next_check_at=?,updated_at=? WHERE order_id=? AND lease_token=? AND supplier_order IS NULL").bind(Date.now() + 60000, Date.now(), id, lease).run()
         return
       }
-      const created = await create(env, row.product_id, 1)
+      let created: SupplierOrder
+      if (row.product_id.startsWith('BOOST_')) {
+        const request = JSON.parse(row.request_body) as { code?: string; quantityB?: number; idempotencyKey?: string }
+        if (typeof request.code !== 'string' || typeof request.quantityB !== 'number' || typeof request.idempotencyKey !== 'string') throw new ApiError('Muse 代充请求快照无效。', 502)
+        created = await createBoost(env, row.product_id, request.quantityB, request.code, request.idempotencyKey)
+        await env.INTEREST_DB.prepare('UPDATE muse_supplier_orders SET actual_vnd=? WHERE order_id=? AND lease_token=?').bind(created.total_price, id, lease).run()
+      } else {
+        created = await create(env, row.product_id, 1)
+      }
       if (typeof created.order_id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(created.order_id)) throw new ApiError('Muse 原采购编号待核对。', 502)
       await env.INTEREST_DB.prepare('UPDATE muse_supplier_orders SET supplier_order=? WHERE order_id=? AND lease_token=?').bind(created.order_id, id, lease).run()
       row = (await find(env, id))!
@@ -123,6 +134,7 @@ export async function fulfillMuseSupplier(env: Env, id: string) {
       if (error instanceof MuseOrderNotFound) { await deferPurchase(env, row, lease); return }
       throw error
     }
+    if (row.product_id.startsWith('BOOST_') && row.actual_vnd) result.total_price = row.actual_vnd
     await settle(env, row, lease, result)
   } catch (error) {
     if (first && !row.supplier_order && (error instanceof MuseInsufficientBalance || error instanceof MuseOutOfStock)) {

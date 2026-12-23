@@ -6,6 +6,7 @@ import { RadioGroup, RadioGroupItem } from './ui/radio-group'
 import { ProductMark } from './brand'
 import type { PRODUCTS, productPlans } from '@/lib/products'
 import { EMAIL_PRODUCT_IDS, isManualDelivery as planNeedsStaff } from '../../shared/email-products'
+import { isMuseBoostPlan } from '../../shared/muse-boost'
 import type { PlanId } from '@/lib/demo-orders'
 import type { useStore } from '@/lib/use-store'
 
@@ -16,7 +17,7 @@ type Props = {
   setSelected: (id: PlanId) => void; beginPurchase: () => void; help: () => void; onGuide: () => void
 }
 
-function accountSummaryFacts(productId: string, supportsWarranty: boolean, manualEmail: boolean) {
+function accountSummaryFacts(productId: string, supportsWarranty: boolean, manualEmail: boolean, boost = false) {
   switch (productId) {
     case 'chatgpt':
       return [
@@ -43,6 +44,11 @@ function accountSummaryFacts(productId: string, supportsWarranty: boolean, manua
         { label: '售后质保', value: supportsWarranty ? '订单页可查 · 首次登录即改密' : '不支持售后质保', icon: ShieldCheck },
       ]
     case 'muse':
+      if (boost) return [
+        { label: '填写信息', value: '本人 Muse 账户的 6 位邀请码', icon: KeyRound },
+        { label: '发货速度', value: '付款后自动代充', icon: Sparkles },
+        { label: '结果查询', value: '原订单查看处理状态', icon: ShieldCheck },
+      ]
       return manualEmail ? [
         { label: '交付内容', value: '合法邀请码与兑换说明', icon: KeyRound },
         { label: '发货速度', value: '付款后人工发货', icon: Sparkles },
@@ -81,10 +87,11 @@ export function PurchaseWorkspace({ product, plans, plan, selected, store, setSe
   const supportsWarranty = offer ? offer.supports_warranty !== false : product.id === 'muse' ? plan.id === 'muse-2b' : true
   const stock = offer?.stock ?? null
   const isSms = product.id === 'codex-sms'
-  const museTab = plan.id === 'muse-invite-assist' ? 'assist' : 'ready'
-  const visiblePlans = product.id === 'muse' ? plans.filter(item => museTab === 'assist' ? item.id === 'muse-invite-assist' : item.id !== 'muse-invite-assist') : plans
+  const museBoost = isMuseBoostPlan(plan.id)
+  const museTab = museBoost ? 'boost' : plan.id === 'muse-invite-assist' ? 'assist' : 'ready'
+  const visiblePlans = product.id === 'muse' ? plans.filter(item => museTab === 'boost' ? isMuseBoostPlan(item.id) : museTab === 'assist' ? item.id === 'muse-invite-assist' : !isMuseBoostPlan(item.id) && item.id !== 'muse-invite-assist') : plans
   const singlePlan = visiblePlans.length === 1
-  const accountFacts = isEmail ? accountSummaryFacts(product.id, supportsWarranty, manualEmail) : null
+  const accountFacts = isEmail ? accountSummaryFacts(product.id, supportsWarranty, manualEmail, museBoost) : null
   const availabilityLabel = !store.checkoutEnabled || !plan.enabled ? '待开放' : stock === 0 ? '已售罄' : stock != null ? `现货 · 剩余 ${stock} 件` : '可购买'
   const availabilityTone = !store.checkoutEnabled || !plan.enabled || stock === 0 ? 'is-muted' : stock != null && stock <= 3 ? 'is-low' : ''
   return (<section className="purchase-workspace page-width reveal-in delay-1" aria-label={product.name + ' 套餐选择'} id="subscriptions">
@@ -94,7 +101,7 @@ export function PurchaseWorkspace({ product, plans, plan, selected, store, setSe
             <div className="product-pitch"><h3 key={selected} className="state-enter">{plan.subtitle}</h3><p>{plan.renewalOnly ? '本套餐仅支持已有订阅续费，暂不支持新开。' : product.pitch}</p></div>
             {isEmail && !isGmail && (product.id === 'gemini' || product.id === 'duolingo' || product.id === 'elevenlabs') && <MembershipScene productId={product.id as 'gemini' | 'duolingo' | 'elevenlabs'} />}
             {accountFacts && <dl className="account-facts" aria-label="交付与质保说明">{accountFacts.map(({ label, value, icon: Icon }) => <div key={label}><dt><Icon size={13} aria-hidden="true" />{label}</dt><dd>{value}</dd></div>)}</dl>}
-            {product.id === 'muse' && <div className="plan-options muse-tabs" role="tablist" aria-label="Muse 商品分类"><button type="button" role="tab" aria-selected={museTab === 'ready'} className={museTab === 'ready' ? 'is-selected' : ''} onClick={() => setSelected('muse-1b')}>成品号</button><button type="button" role="tab" aria-selected={museTab === 'assist'} className={museTab === 'assist' ? 'is-selected' : ''} onClick={() => setSelected('muse-invite-assist')}>新用户邀请协助</button></div>}
+            {product.id === 'muse' && <div className="plan-options muse-tabs" role="tablist" aria-label="Muse 商品分类"><button type="button" role="tab" aria-selected={museTab === 'ready'} className={museTab === 'ready' ? 'is-selected' : ''} onClick={() => setSelected('muse-1b')}>成品号</button><button type="button" role="tab" aria-selected={museTab === 'boost'} className={museTab === 'boost' ? 'is-selected' : ''} onClick={() => setSelected('muse-boost-1b')}>Token 代充</button><button type="button" role="tab" aria-selected={museTab === 'assist'} className={museTab === 'assist' ? 'is-selected' : ''} onClick={() => setSelected('muse-invite-assist')}>新用户邀请协助</button></div>}
             <div className="plan-label"><span>{singlePlan ? '当前在售规格' : '选择适合你的计划'}</span><span>{isXGift ? '一次购买' : isEmail ? '一次购买 · ' + product.quantity : isSms ? '按次购买' : '按月订阅'}</span></div>
             {singlePlan ? <div className={`plan-option single-plan-card ${plan.enabled ? 'is-selected' : 'is-disabled'}`}>
               <div className="single-plan-main">

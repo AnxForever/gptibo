@@ -97,6 +97,45 @@ test('Muse insufficient wallet fails before the only allowed purchase submission
   await low.pay(); assert.equal(low.calls.posts, 0); assert.equal((await low.view()).delivery.value, undefined)
 })
 
+test('Pakai Muse boost uses the buyer invite code and delivers the completed job', async t => {
+  const s = await customerFixture(); t.after(() => s.db.close())
+  Object.assign(s.env, {
+    ORDER_TESTING_ENABLED: 'false', EMAIL_PRODUCTS_ENABLED: 'true', RESEND_API_KEY: 'mock-mail-key', RESEND_FROM: 'Anx <delivery@example.test>', PAYMENT_NOTIFY_ORIGIN: 'https://shop.example.invalid',
+    ALIPAY_APP_ID: '2026000000000000', ALIPAY_SELLER_ID: '2088000000000000', ALIPAY_APP_PRIVATE_KEY: keys.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(), ALIPAY_PUBLIC_KEY: keys.publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+    MUSE_SUPPLIER_API_BASE: 'https://pakai.example.invalid/api/v1', MUSE_SUPPLIER_API_KEY: 'mock-pakai-key', MUSE_SUPPLIER_PRODUCTS: JSON.stringify({ 'muse-boost-1b': 'BOOST_1B' }), MUSE_SUPPLIER_CHECKOUT_ENABLED: 'true', MUSE_SUPPLIER_CNY_PER_USD: '7.1', MUSE_SUPPLIER_PROVIDER: 'pakai', MUSE_SUPPLIER_VND_PER_USD: '26000',
+  })
+  const calls = { boosts: 0, polls: 0, mails: 0 }
+  let boostPayload: Record<string, unknown> = {}
+  t.mock.method(globalThis, 'fetch', async (url: string | URL | Request, options: RequestInit) => {
+    const headers = new Headers(options.headers)
+    if (String(url) === 'https://api.resend.com/emails') { calls.mails++; return Response.json({ id: 'mail_boost' }) }
+    assert.equal(headers.get('Authorization'), 'Bearer mock-pakai-key')
+    if (String(url).endsWith('/rates')) return Response.json({ ok: true, data: { idrPerUsd: 20000, tokenTiers: [[1, 29, 750], [30, 30, 650]], museAccounts: {} } })
+    if (String(url).endsWith('/account/balance')) return Response.json({ ok: true, data: { availableRp: 100000 } })
+    if (String(url).endsWith('/muse-tokens/boost')) {
+      calls.boosts++
+      boostPayload = JSON.parse(String(options.body))
+      assert.equal(boostPayload.code, 'ABC123'); assert.equal(boostPayload.quantityB, 1); assert.match(String(boostPayload.idempotencyKey), /^pakai-boost-/)
+      return Response.json({ ok: true, data: { boost: { jobId: 'boost-job-1', status: 'running', quantityB: 1, reservedRp: 750, code: 'ABC123' } } })
+    }
+    assert.ok(String(url).endsWith('/orders/boost-job-1'))
+    calls.polls++
+    return Response.json({ ok: true, data: { kind: 'MUSE_TOKEN', boost: { id: 'boost-job-1', quantityB: 1, status: 'done', code: 'ABC123', failureReason: null } } })
+  })
+  const buyer = (await s.request('/api/orders/client', {})).headers.get('set-cookie')!.split(';')[0]
+  const created = await s.request('/api/orders', { key: crypto.randomUUID(), plan: 'muse-boost-1b', expectedPrice: 50, email: 'customer@example.test', inviteCode: 'ABC123' }, buyer)
+  assert.equal(created.status, 201, await created.clone().text())
+  const order = (await created.json()).order
+  s.db.prepare("INSERT INTO payments(order_id,provider,account,amount_cents,expires_at,created_at,updated_at) SELECT id,'alipay',?,price_cents,?,?,? FROM orders WHERE id=? ON CONFLICT DO NOTHING").run(s.env.ALIPAY_APP_ID!, Date.now() + 60000, Date.now(), Date.now(), order.id)
+  await applyPaymentResult(s.env, (await findPayment(s.env, order.id))!, { orderId: order.id, amountCents: 50, status: 'paid', tradeNo: 'trade_boost' })
+  await reconcileMuseSupplier(s.env)
+  s.db.prepare('UPDATE muse_supplier_orders SET next_check_at=0 WHERE order_id=?').run(order.id)
+  await reconcileMuseSupplier(s.env)
+  const view = (await (await s.request('/api/orders/' + order.id, undefined, buyer)).json()).order
+  assert.equal(view.status, 'success'); assert.match(view.delivery.value, /ABC123/); assert.match(view.delivery.value, /1B/)
+  assert.deepEqual(calls, { boosts: 1, polls: 1, mails: 1 })
+})
+
 test('Muse CNY 0.50 checkout blocks when live cost leaves less than CNY 0.10 margin', async t => {
   const s = await customerFixture(); t.after(() => s.db.close())
   Object.assign(s.env, {

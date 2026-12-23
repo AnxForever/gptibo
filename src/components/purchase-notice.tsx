@@ -4,9 +4,14 @@ import { Button } from './ui/button'
 import { DialogDescription, DialogHeader, DialogTitle } from './ui/dialog'
 import { ORDER_PLANS, type PlanId } from '@/lib/demo-orders'
 import { productForPlan } from '@/lib/products'
+import { isMuseBoostPlan } from '../../shared/muse-boost'
 import '@/styles/purchase-notice.css'
 
 function fulfillmentNotice(plan: PlanId) {
+  if (isMuseBoostPlan(plan)) return {
+    emphasis: 'Muse Token 代充：付款后使用你填写的本人 6 位邀请码自动补充 Token。',
+    steps: ['请填写本人 Muse 账户设置中的 6 位邀请码，仅包含字母和数字。', '付款确认后自动提交代充任务，可在原订单查看处理状态。', '任务完成后请登录 Muse 核对 Token 余额；实际到账以 Muse 页面为准。'],
+  }
   if (plan === 'muse-invite-assist') return {
     emphasis: 'Muse 新用户邀请协助：人工交付合法邀请码与兑换说明，不承诺固定 token 到账。',
     steps: ['付款确认后，邀请码与兑换说明将发送至下单邮箱，也可在订单页查看。', '请自行注册 Muse 新账号，并在注册后 48 小时内按说明兑换。', '实际 token 与兑换结果以 Muse 页面为准；不要购买、共享或批量注册账号。'],

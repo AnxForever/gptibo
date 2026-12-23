@@ -69,7 +69,7 @@ func TestInventorySecretAndPayloadValidation(t *testing.T) {
 }
 
 func TestInventoryKindNeverFallsBack(t *testing.T) {
-	if got := resolveKind(supply{Supplier: "inventory"}, "", true, true, true); got != "inventory" {
+	if got := resolveKind(supply{Supplier: "inventory"}, "", true, true, false, true); got != "inventory" {
 		t.Fatal("inventory fell back", got)
 	}
 }

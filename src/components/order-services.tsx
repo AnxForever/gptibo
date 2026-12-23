@@ -3,6 +3,7 @@ import { useAuthVerification } from './use-auth-verification'
 import { OrderVerification } from './order-verification'
 import { PaymentMethodSelector, type PaymentMethodOption } from './payment-method-choices'
 import { xUsername } from '../../shared/xgift-products'
+import { isMuseBoostPlan, validMuseInviteCode } from '../../shared/muse-boost'
 import { activityCopy } from '@/lib/activity-copy'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { AsyncButton, RequestNotice } from './payment-feedback'
@@ -23,7 +24,7 @@ import '@/styles/order-services.css'
 
 import { refundCaseLabel, refundLabel, type RefundCase, type RefundEvent } from '@/lib/refunds'
 
-export function PurchaseEmail({ couponAvailable = false, shopSlug, purchasePlan, plan, price, paymentMethods, initialEmail, busy, error, inputRef, onSubmit }: { couponAvailable?: boolean; shopSlug?: string; purchasePlan?: string; plan?: string; price: number; paymentMethods?: PaymentMethodOption[]; initialEmail?: string | null; busy: boolean; error: string; inputRef: RefObject<HTMLInputElement | null>; onSubmit: (email: string, username?: string, preflightToken?: string, paymentMethod?: string, expectedFeeBps?: number, turnstileToken?: string, couponCode?: string, couponPrice?: number) => Promise<void> }) {
+export function PurchaseEmail({ couponAvailable = false, shopSlug, purchasePlan, plan, price, paymentMethods, initialEmail, busy, error, inputRef, onSubmit }: { couponAvailable?: boolean; shopSlug?: string; purchasePlan?: string; plan?: string; price: number; paymentMethods?: PaymentMethodOption[]; initialEmail?: string | null; busy: boolean; error: string; inputRef: RefObject<HTMLInputElement | null>; onSubmit: (email: string, username?: string, preflightToken?: string, paymentMethod?: string, expectedFeeBps?: number, turnstileToken?: string, couponCode?: string, couponPrice?: number, inviteCode?: string) => Promise<void> }) {
   const [verification, setVerification] = useState({ ready: false, token: '' })
   const [verificationRevision, setVerificationRevision] = useState(0)
   const [email, setEmail] = useState(initialEmail ?? '')
@@ -47,6 +48,8 @@ export function PurchaseEmail({ couponAvailable = false, shopSlug, purchasePlan,
   const feeCents = Math.floor((Math.round(payablePrice * 100) * feeBps + 5000) / 10000)
   const methodMissing = paymentMethods !== undefined && !method
   const [username, setUsername] = useState('')
+  const boost = Boolean(purchasePlan && isMuseBoostPlan(purchasePlan))
+  const [inviteCode, setInviteCode] = useState('')
   const [check, setCheck] = useState<{ username: string; token: string; expires_at: number } | null>(null)
   const [checking, setChecking] = useState(false)
   const [checkError, setCheckError] = useState('')
@@ -65,6 +68,8 @@ export function PurchaseEmail({ couponAvailable = false, shopSlug, purchasePlan,
     if (methodMissing || couponBusy) return
     if (showCoupon && couponCode.trim() && !appliedCoupon) { setCouponError('请先应用优惠码，或清空后继续。'); return }
     setTouched(true); if (problem) { inputRef.current?.focus(); return }
+    const normalizedInviteCode = inviteCode.trim()
+    if (boost && !validMuseInviteCode(normalizedInviteCode)) { setCheckError('请输入本人 Muse 账户的 6 位邀请码，仅包含字母和数字。'); return }
     submitting.current = true; setCheckError('')
     try {
       if (plan && !verified) {
@@ -76,7 +81,7 @@ export function PurchaseEmail({ couponAvailable = false, shopSlug, purchasePlan,
         return
       }
       if (!verification.ready) { setCheckError('请先完成人机验证。'); return }
-      try { await onSubmit(email.trim().toLowerCase(), plan ? normalized ?? undefined : undefined, plan ? check?.token : undefined, method, paymentMethods ? feeBps : undefined, verification.token, appliedCoupon?.code, appliedCoupon ? appliedCoupon.priceCents / 100 : undefined) }
+      try { await onSubmit(email.trim().toLowerCase(), plan ? normalized ?? undefined : undefined, plan ? check?.token : undefined, method, paymentMethods ? feeBps : undefined, verification.token, appliedCoupon?.code, appliedCoupon ? appliedCoupon.priceCents / 100 : undefined, boost ? normalizedInviteCode : undefined) }
       finally { setVerification({ ready: false, token: '' }); setVerificationRevision(v => v + 1) }
     } catch (e) { setCheckError(errorMessage(e)) }
     finally { submitting.current = false; setChecking(false) }
@@ -85,6 +90,9 @@ export function PurchaseEmail({ couponAvailable = false, shopSlug, purchasePlan,
     {plan && <><label htmlFor="gift-username">X 用户名 <span>必填</span></label>
       <div className="x-username-field" data-verified={verified}><span aria-hidden="true">@</span><Input id="gift-username" value={username} onChange={e => { setUsername(e.target.value.replace(/^@/, '')); setCheck(null); setCheckError('') }} disabled={busy || checking} autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={16} required aria-describedby="x-account-hint" aria-invalid={Boolean(checkError)} placeholder="username" />{checking ? <LoaderCircle size={17} className="processing-spinner" aria-hidden="true" /> : verified && <Check size={17} aria-hidden="true" />}</div>
       <div id="x-account-hint" className="x-account-hint" data-verified={verified} role="status">{checking ? '正在验证账号，请稍候…' : verified ? `@${check!.username} 可以开通，请核对后继续。` : '填写个人主页中的 @ 用户名，无需密码。'}</div></>}
+    {boost && <><label htmlFor="muse-invite-code">Muse 邀请码 <span>必填</span></label>
+      <Input id="muse-invite-code" value={inviteCode} onChange={e => { setInviteCode(e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 6)); setCheckError('') }} disabled={busy} autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={6} required placeholder="6 位字母或数字" aria-describedby="muse-invite-code-hint" />
+      <div id="muse-invite-code-hint" className="email-validation"><p>填写本人 Muse 账户设置中的 6 位邀请码，付款后自动为该账户补充 Token。</p></div></>}
     <label htmlFor="purchase-email">下单邮箱 <span>必填</span></label>
     <EmailAutocomplete onPointerDown={event => event.currentTarget.focus({ preventScroll: true })} ref={inputRef} id="purchase-email" required maxLength={254} aria-invalid={Boolean(validation)} aria-describedby="purchase-email-hint" onBlur={() => setTouched(true)} value={email} onValueChange={setEmail} disabled={busy} placeholder="you@qq.com" />
     <div className="email-validation" id="purchase-email-hint">{validation ? <p role="alert">{validation}</p> : <p>{plan ? '用于接收通知、找回订单。' : '换设备后，可用这个邮箱验证并找回订单。'}</p>}</div>

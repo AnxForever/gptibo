@@ -3,6 +3,8 @@ import { isXGiftPlan, xUsername } from '../shared/xgift-products.ts'
 import { recoverXGift, fulfillXGift, preflightXGift, xgiftCheckoutEnabled, xgiftSnapshot, xgiftSnapshotStatement, xgiftSummary } from './xgift/service.ts'
 import { xgiftAdmin } from './xgift/admin.ts'
 import { confirmDeliverySupplierNotPurchased, fulfillDeliverySupplier, delivery_supplierAdmin, delivery_supplierCheckoutEnabled, delivery_supplierSnapshot, delivery_supplierSnapshotStatement, retryDeliverySupplierRejectedReceipt } from './delivery_supplier/service.ts'
+import { isMuseSupplierPlan } from './muse_supplier/client.ts'
+import { attachMuseSupplierOrder, confirmMuseSupplierNotPurchased, fulfillMuseSupplier, museSupplierAdmin, museSupplierCheckoutEnabled, museSupplierPreflight, museSupplierSnapshot, museSupplierSnapshotStatement } from './muse_supplier/service.ts'
 import { emailProduct, isInventoryPlan } from '../shared/email-products.ts'
 import { emailCheckoutEnabled, emailDeliveryRoute, emailDeliverySummary, membershipDeliveryPreview } from './email-delivery.ts'
 import { buyerAccess, recoveryRoutes } from './customer-auth.ts'
@@ -76,6 +78,7 @@ export async function commerce(request: Request, env: Env): Promise<Response> {
     if (path.startsWith('/api/partner/')) return await partnerRoutes(request, env, url)
     if (path.startsWith('/api/admin/')) {
       await requireAdmin(request, env)
+      if (path === '/api/admin/muse_supplier/preflight') return json(await museSupplierPreflight(env, url.searchParams.get('plan') || 'muse-1b'))
       if (path === '/api/admin/muse-invites' || path.startsWith('/api/admin/muse-invites/')) return await museInviteRoutes(request, env, url)
       if (path === '/api/admin/inventory' || path.startsWith('/api/admin/inventory/')) return await inventoryAdminRoute(request, env, url)
       if (path.startsWith('/api/admin/xgift/')) return await xgiftAdmin(request, env, url)
@@ -97,7 +100,7 @@ export async function commerce(request: Request, env: Env): Promise<Response> {
       const partner = await resolvePartner(env, url.searchParams.get('partner'))
       const live = supplierCheckoutEnabled(env)
       const testing = env.ORDER_TESTING_ENABLED === 'true'
-      const email = emailCheckoutEnabled(env), gmail = gmailCheckoutEnabled(env), delivery_supplier = delivery_supplierCheckoutEnabled(env), canboso = canbosoCheckoutEnabled(env), inventory = await inventoryCheckoutEnabled(env)
+      const email = emailCheckoutEnabled(env), gmail = gmailCheckoutEnabled(env), delivery_supplier = delivery_supplierCheckoutEnabled(env), muse_supplier = museSupplierCheckoutEnabled(env), canboso = canbosoCheckoutEnabled(env), inventory = await inventoryCheckoutEnabled(env)
       const mapped = live ? productMap(env) : {}
       const [catalog, support, announcement] = await Promise.all([
         partner ? partnerCatalog(env, partner) : plans(env).then(plans => ({ plans })),
@@ -106,7 +109,7 @@ export async function commerce(request: Request, env: Env): Promise<Response> {
       ])
       // Storefront prices are configured retail prices, independent of supplier latency.
       const offers = (catalog.plans as Plan[]).map(plan => ({ ...plan, enabled: plan.enabled && (
-        isXGiftPlan(plan.id) ? xgiftCheckoutEnabled(env) : plan.id === 'gmail-account' ? gmail : isDeliverySupplierPlan(plan.id) ? delivery_supplier : plan.id === 'chatgpt-plus-1m' ? canboso : isInventoryPlan(plan.id) ? inventory : emailProduct(plan.id) ? email : testing || (live && Boolean(mapped[plan.id]))
+        isXGiftPlan(plan.id) ? xgiftCheckoutEnabled(env) : plan.id === 'gmail-account' ? gmail : isDeliverySupplierPlan(plan.id) ? delivery_supplier : isMuseSupplierPlan(plan.id) ? muse_supplier : plan.id === 'chatgpt-plus-1m' ? canboso : isInventoryPlan(plan.id) ? inventory : emailProduct(plan.id) ? email : testing || (live && Boolean(mapped[plan.id]))
       ) ? 1 : 0 }))
       return json({ ...catalog, supportContacts: support.contacts, announcement, plans: offers, paymentMethods: paymentMethods(env), mode: live ? 'live' : 'demo', checkoutEnabled: testing || live || email || canboso || xgiftCheckoutEnabled(env), testingEnabled: testing }, 200, { 'Server-Timing': `catalog;dur=${(performance.now() - started).toFixed(1)}` })
     }
@@ -133,6 +136,7 @@ export async function commerce(request: Request, env: Env): Promise<Response> {
         if (isXGiftPlan(row.plan) && synced++ < 5) { await fulfillXGift(env, row.id); current = await getOrder(env, row.id) }
         if (row.procurement_kind === 'inventory' && synced++ < 5) { try { await fulfillInventory(env, row.id); current = await getOrder(env, row.id) } catch { syncErrors.add(row.id) /* Keep the frozen draft while mail or encryption is unavailable. */ } }
         if (row.procurement_kind === 'canboso' && synced++ < 5) { try { await fulfillCanboso(env, row.id); current = await getOrder(env, row.id) } catch { syncErrors.add(row.id) /* Keep the last confirmed state while the supplier is unavailable. */ } }
+        if (row.procurement_kind === 'muse_supplier' && synced++ < 5) { try { await fulfillMuseSupplier(env, row.id); current = await getOrder(env, row.id) } catch { syncErrors.add(row.id) /* Ambiguous creates remain query-only until an administrator attaches an ID. */ } }
         if (row.mode === 'live' && ['pending','processing'].includes(row.status) && synced++ < 5) {
           try { current = await syncRechargeOrder(env, current) } catch { syncErrors.add(row.id) /* Keep last confirmed state on a provider outage. */ }
         }
@@ -156,7 +160,7 @@ export async function commerce(request: Request, env: Env): Promise<Response> {
       }
       const emailDelivery = Boolean(emailProduct(data.plan))
       const inventory = isInventoryPlan(data.plan)
-      const live = isXGiftPlan(data.plan) ? xgiftCheckoutEnabled(env) : data.plan === 'gmail-account' ? gmailCheckoutEnabled(env) : isDeliverySupplierPlan(data.plan) ? delivery_supplierCheckoutEnabled(env) : data.plan === 'chatgpt-plus-1m' ? canbosoCheckoutEnabled(env) : inventory ? await inventoryCheckoutEnabled(env) : emailDelivery ? emailCheckoutEnabled(env) : supplierCheckoutEnabled(env)
+      const live = isXGiftPlan(data.plan) ? xgiftCheckoutEnabled(env) : data.plan === 'gmail-account' ? gmailCheckoutEnabled(env) : isDeliverySupplierPlan(data.plan) ? delivery_supplierCheckoutEnabled(env) : isMuseSupplierPlan(data.plan) ? museSupplierCheckoutEnabled(env) : data.plan === 'chatgpt-plus-1m' ? canbosoCheckoutEnabled(env) : inventory ? await inventoryCheckoutEnabled(env) : emailDelivery ? emailCheckoutEnabled(env) : supplierCheckoutEnabled(env)
       if (emailDelivery && !live) throw new ApiError('邮件交付商品暂未开放购买。', 409)
       if (env.ORDER_TESTING_ENABLED !== 'true' && !live) throw new ApiError('该服务暂未开放购买，请稍后再来。', 409)
       const plan = await env.INTEREST_DB.prepare('SELECT * FROM catalog_plans WHERE id=? AND enabled=1').bind(data.plan).first<Plan>()
@@ -169,13 +173,14 @@ export async function commerce(request: Request, env: Env): Promise<Response> {
       const price = offer?.price_cents ?? plan.price_cents
       const snapshot = live && !emailDelivery && !isXGiftPlan(plan.id) ? await supplierSnapshot(env, plan.id, price, offer?.cost_cents) : null
       const delivery_supplier = isDeliverySupplierPlan(plan.id) ? await delivery_supplierSnapshot(env, plan.id, price, offer?.cost_cents, plan.delivery_instructions) : null
+      const muse_supplier = isMuseSupplierPlan(plan.id) ? await museSupplierSnapshot(env, plan.id, price, offer?.cost_cents, plan.delivery_instructions) : null
       const canboso = plan.id === 'chatgpt-plus-1m' ? await canbosoSnapshot(env, plan.id, price, offer?.cost_cents, plan.delivery_instructions) : null
       const gmail = plan.id === 'gmail-account' ? await gmailSnapshot(env, price, offer?.cost_cents, plan.delivery_instructions) : null
       const xgift = isXGiftPlan(plan.id) ? await xgiftSnapshot(env, ownerHash, data) : null
       const id = 'YMX-' + crypto.randomUUID().replaceAll('-', '').toUpperCase(); const eventId = crypto.randomUUID(); const now = Date.now()
       const inventoryLive = inventory && live
       const inventoryGuard = inventoryLive ? inventoryOrderGuard : ''
-      const procurementKind = inventory ? 'inventory' : ''
+      const procurementKind = inventory ? 'inventory' : isMuseSupplierPlan(plan.id) ? 'muse_supplier' : ''
       await env.INTEREST_DB.batch([
         partner && offer ? env.INTEREST_DB.prepare("INSERT INTO orders(id,owner_hash,idempotency_key,plan,plan_name,price_cents,status,created_at,updated_at,last_event_id,customer_email,partner_id,partner_name,cost_cents,procurement_kind) SELECT ?,?,?,c.id,c.name,pp.price_cents,'pending',?,?,?,?,p.id,p.name,pp.cost_cents,? FROM catalog_plans c JOIN partner_prices pp ON pp.plan=c.id JOIN partners p ON p.id=pp.partner_id WHERE c.id=? AND c.enabled=1 AND c.version=? AND pp.version=? AND p.id=? AND p.active=1 AND p.version=? AND c.partner_enabled=1 AND NOT EXISTS(SELECT 1 FROM partner_product_order po,json_each(po.hidden_product_ids) h WHERE po.partner_id=p.id AND h.value=c.product_id)" + inventoryGuard + " ON CONFLICT(owner_hash,idempotency_key) DO NOTHING")
           .bind(id, ownerHash, data.key, now, now, eventId, email, procurementKind, plan.id, plan.version, offer.version, partner.id, partner.version)
@@ -189,6 +194,7 @@ export async function commerce(request: Request, env: Env): Promise<Response> {
         ...(snapshot ? [snapshotStatement(env, id, snapshot, price)] : []),
         ...(gmail ? [gmailSnapshotStatement(env, id, gmail)] : []),
         ...(delivery_supplier ? [delivery_supplierSnapshotStatement(env, id, delivery_supplier)] : []),
+        ...(muse_supplier ? [museSupplierSnapshotStatement(env, id, muse_supplier)] : []),
         env.INTEREST_DB.prepare("INSERT INTO order_events(id,order_id,actor,action,to_status,note,order_version,created_at) SELECT ?,id,'customer','create','pending',?,0,? FROM orders WHERE id=? ON CONFLICT DO NOTHING").bind(eventId, live ? '创建订单，等待支付' : '创建测试订单', now, id),
       ])
       const created = await env.INTEREST_DB.prepare('SELECT * FROM orders WHERE owner_hash=? AND idempotency_key=?').bind(ownerHash, data.key).first<Order>()
@@ -216,6 +222,7 @@ export async function commerce(request: Request, env: Env): Promise<Response> {
         let syncError = false
         if (o.procurement_kind === 'inventory') { try { await fulfillInventory(env, o.id); o = await getOrder(env, o.id) } catch { syncError = true /* Keep the frozen draft while mail or encryption is unavailable. */ } }
         if (o.procurement_kind === 'canboso') { try { await fulfillCanboso(env, o.id); o = await getOrder(env, o.id) } catch { syncError = true /* Keep the last confirmed state while the supplier is unavailable. */ } }
+        if (o.procurement_kind === 'muse_supplier') { try { await fulfillMuseSupplier(env, o.id); o = await getOrder(env, o.id) } catch { syncError = true /* Keep ambiguous purchases query-only. */ } }
         try { o = await syncRechargeOrder(env, o) } catch { syncError = true /* Never replace a confirmed result with a network failure. */ }
         return json({ order: await customerOrder(env, o, undefined, syncError) })
       }
@@ -271,7 +278,7 @@ async function admin(request: Request, env: Env, url: URL): Promise<Response> {
     const rows = (await db.prepare('SELECT orders.*, (SELECT status FROM partner_payouts WHERE id=orders.payout_id) settlement_status FROM orders' + where + ' ORDER BY created_at DESC,id DESC LIMIT 20 OFFSET ?').bind(...values, offset).all<AdminOrder>()).results
     return json({ orders: await Promise.all(rows.map(o => adminOrder(env, o))), total: count?.total ?? 0, page })
   }
-  const orderMatch = path.match(/^\/api\/admin\/orders\/([A-Z0-9-]+)(\/actions|\/platform-status|\/delivery|\/account_supplier|\/delivery_supplier)?$/)
+  const orderMatch = path.match(/^\/api\/admin\/orders\/([A-Z0-9-]+)(\/actions|\/platform-status|\/delivery|\/account_supplier|\/delivery_supplier|\/muse_supplier)?$/)
   if (orderMatch) {
     const o = await settle(env, await getOrder(env, orderMatch[1]))
     if (orderMatch[2] === '/delivery') return emailDeliveryRoute(request, env, o)
@@ -285,6 +292,18 @@ async function admin(request: Request, env: Env, url: URL): Promise<Response> {
       }
       else if (method !== 'GET') throw new ApiError('请求方式不支持。', 405)
       return delivery_supplierAdmin(env, o.id)
+    }
+    if (orderMatch[2] === '/muse_supplier') {
+      if (o.procurement_kind !== 'muse_supplier') throw new ApiError('该订单不是 Muse 自动采购订单。', 409)
+      if (method === 'POST') {
+        const data = await body(request)
+        if (data.action === 'attach-order') return attachMuseSupplierOrder(env, o, data)
+        if (data.action === 'confirm-not-purchased') return confirmMuseSupplierNotPurchased(env, o, data)
+        if (data.action && data.action !== 'sync') throw new ApiError('采购操作无效。')
+        await fulfillMuseSupplier(env, o.id)
+      }
+      else if (method !== 'GET') throw new ApiError('请求方式不支持。', 405)
+      return museSupplierAdmin(env, o.id)
     }
     if (orderMatch[2] === '/account_supplier') {
       if (o.plan !== 'gmail-account') throw new ApiError('该订单不是 Gmail 商品。', 409)

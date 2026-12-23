@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"errors"
 	"gptibo/storefront/internal/procurement"
 	"os"
@@ -20,6 +21,10 @@ func LoadProcurement() (*procurement.Service, error) {
 		return nil, e
 	}
 	s.NYEnabled, e = flag("DELIVERY_SUPPLIER_CHECKOUT_ENABLED")
+	if e != nil {
+		return nil, e
+	}
+	s.MuseEnabled, e = flag("MUSE_SUPPLIER_CHECKOUT_ENABLED")
 	if e != nil {
 		return nil, e
 	}
@@ -67,6 +72,32 @@ func LoadProcurement() (*procurement.Service, error) {
 			return nil, errors.New("invalid DELIVERY_SUPPLIER_CNY_PER_USD")
 		}
 	}
+	enabled, e = flag("MUSE_SUPPLIER_ENABLED")
+	if e != nil {
+		return nil, e
+	}
+	if enabled {
+		key, e := Secret("MUSE_SUPPLIER_API_KEY")
+		if e != nil {
+			return nil, e
+		}
+		base := os.Getenv("MUSE_SUPPLIER_API_BASE")
+		if base == "" {
+			return nil, errors.New("MUSE_SUPPLIER_API_BASE is required when MUSE_SUPPLIER_ENABLED is true")
+		}
+		products, e := museSupplierProducts()
+		if e != nil {
+			return nil, e
+		}
+		s.MuseSupplier, e = procurement.NewMuseSupplier(base, key, products)
+		if e != nil {
+			return nil, e
+		}
+		s.MuseFX, e = strconv.ParseFloat(os.Getenv("MUSE_SUPPLIER_CNY_PER_USD"), 64)
+		if e != nil || !(s.MuseFX > 0 && s.MuseFX <= 100) {
+			return nil, errors.New("invalid MUSE_SUPPLIER_CNY_PER_USD")
+		}
+	}
 	s.CanbosoEnabled, e = flag("CANBOSO_CHECKOUT_ENABLED")
 	if e != nil {
 		return nil, e
@@ -95,6 +126,18 @@ func LoadProcurement() (*procurement.Service, error) {
 	}
 	s.Prepare()
 	return s, nil
+}
+
+func museSupplierProducts() (map[string]string, error) {
+	raw := strings.TrimSpace(os.Getenv("MUSE_SUPPLIER_PRODUCTS"))
+	if raw == "" {
+		return nil, errors.New("MUSE_SUPPLIER_PRODUCTS is required when MUSE_SUPPLIER_ENABLED is true")
+	}
+	var products map[string]string
+	if json.Unmarshal([]byte(raw), &products) != nil || len(products) == 0 {
+		return nil, errors.New("invalid MUSE_SUPPLIER_PRODUCTS")
+	}
+	return products, nil
 }
 
 // canbosoKeys loads the named buyer keys from CANBOSO_KEY_FILES

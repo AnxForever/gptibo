@@ -41,6 +41,10 @@ var credentialPlans = map[string]string{
 	"elevenlabs-creator-3m":   "delivery-elevenlabs",
 	"gemini-plus-6m":          "delivery-gemini-plus",
 	"muse-account":            "delivery-account",
+	"muse-1b":                 "delivery-account",
+	"muse-2b":                 "delivery-account",
+	"muse-31b":                "delivery-account",
+	"muse-invite-assist":      "delivery-invite",
 	"notion-business-3m":      "delivery-account",
 	"chatgpt-plus-1m":         "delivery-account",
 	"adobe-creative-cloud-1m": "delivery-account",
@@ -104,6 +108,21 @@ func ValidValue(kind, value string) bool {
 
 // ValidInventoryValue is restricted to the local-inventory fulfillment path.
 // Existing CDK/link suppliers keep ValidValue's single-line limits.
+// ValidMuseValue accepts the upstream's multiline account hand-off while
+// retaining the same UTF-8, size and unsafe-control-character boundaries.
+func ValidMuseValue(value string) bool {
+	value = strings.TrimSpace(value)
+	if value == "" || !utf8.ValidString(value) || len(value) > 8192 {
+		return false
+	}
+	for _, r := range value {
+		if (r < 32 && r != '\n' && r != '\r' && r != '\t') || r == 127 {
+			return false
+		}
+	}
+	return true
+}
+
 func ValidInventoryValue(value string) bool {
 	if strings.TrimSpace(value) == "" || !utf8.ValidString(value) || len(value) > 8192 {
 		return false
@@ -167,7 +186,7 @@ func (s Service) View(ctx context.Context, id string) (map[string]any, error) {
 		out["preview"] = m
 	}
 	var automatic bool
-	e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM delivery_supplier_orders WHERE order_id=$1 UNION ALL SELECT 1 FROM canboso_orders WHERE order_id=$1 UNION ALL SELECT 1 FROM inventory_items WHERE order_id=$1)`, id).Scan(&automatic)
+	e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM delivery_supplier_orders WHERE order_id=$1 UNION ALL SELECT 1 FROM muse_supplier_orders WHERE order_id=$1 UNION ALL SELECT 1 FROM canboso_orders WHERE order_id=$1 UNION ALL SELECT 1 FROM inventory_items WHERE order_id=$1)`, id).Scan(&automatic)
 	if e != nil {
 		return nil, e
 	}
@@ -193,6 +212,10 @@ func (s Service) SaveDraft(ctx context.Context, tx pgx.Tx, o orders.Order, value
 	if o.ProcurementKind == "inventory" {
 		if !ValidInventoryValue(value) {
 			return fault.New(400, "库存发货内容无效。")
+		}
+	} else if o.ProcurementKind == "muse_supplier" {
+		if !ValidMuseValue(value) {
+			return fault.New(400, "Muse 发货内容无效。")
 		}
 	} else if !ValidValue(o.Delivery(), value) {
 		return fault.New(400, "请填写有效发货内容。")
@@ -265,7 +288,7 @@ func (s Service) Act(ctx context.Context, id, token string, in Input, system boo
 	}
 	if in.Action == "save" {
 		var auto bool
-		e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM delivery_supplier_orders WHERE order_id=$1 UNION ALL SELECT 1 FROM canboso_orders WHERE order_id=$1 UNION ALL SELECT 1 FROM inventory_items WHERE order_id=$1)`, id).Scan(&auto)
+		e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM delivery_supplier_orders WHERE order_id=$1 UNION ALL SELECT 1 FROM muse_supplier_orders WHERE order_id=$1 UNION ALL SELECT 1 FROM canboso_orders WHERE order_id=$1 UNION ALL SELECT 1 FROM inventory_items WHERE order_id=$1)`, id).Scan(&auto)
 		if e != nil {
 			return e
 		}

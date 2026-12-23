@@ -7,9 +7,9 @@ import (
 	"gptibo/storefront/internal/mailer"
 	"gptibo/storefront/internal/payments"
 	"gptibo/storefront/internal/procurement"
+	"gptibo/storefront/internal/recharge"
 	"gptibo/storefront/internal/security"
 	"gptibo/storefront/internal/store"
-	"gptibo/storefront/internal/recharge"
 	"gptibo/storefront/internal/xgift"
 )
 
@@ -28,7 +28,12 @@ func CheckBindings(ctx context.Context, s *store.Store, pay payments.Service, tb
 	}{
 		{"payment_accounts", `SELECT provider,account FROM payments UNION ALL SELECT provider,account FROM invoice_payments`, func(v []string) bool { _, e := pay.Resolve(v[0], v[1]); return e == nil }},
 		{"recharge_accounts", `SELECT account FROM recharge_orders`, func(v []string) bool { return tb != nil && tb.Client != nil && v[0] == tb.Client.Account() }},
-		{"delivery_supplier_credentials", `SELECT credential_hash FROM delivery_supplier_orders`, func(v []string) bool { return pc != nil && pc.DeliverySupplier != nil && v[0] == security.Hash(pc.DeliverySupplier.Key) }},
+		{"delivery_supplier_credentials", `SELECT credential_hash FROM delivery_supplier_orders`, func(v []string) bool {
+			return pc != nil && pc.DeliverySupplier != nil && v[0] == security.Hash(pc.DeliverySupplier.Key)
+		}},
+		{"muse_supplier_credentials", `SELECT api_base,credential_hash FROM muse_supplier_orders`, func(v []string) bool {
+			return pc != nil && pc.MuseSupplier != nil && v[0] == pc.MuseSupplier.Base && v[1] == security.Hash(pc.MuseSupplier.Key)
+		}},
 		{"canboso_credentials", `SELECT credential_hash FROM canboso_orders`, func(v []string) bool {
 			return pc != nil && pc.CanbosoHash(v[0])
 		}},

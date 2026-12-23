@@ -13,7 +13,8 @@ async function setup(t: Context, plan = 'gemini-pro-18m') {
   Object.assign(s.env, { DELIVERY_SUPPLIER_API_KEY: 'test-supplier-key', DELIVERY_SUPPLIER_CNY_PER_USD: '6.7', DELIVERY_SUPPLIER_CHECKOUT_ENABLED: 'true' })
   t.mock.method(globalThis, 'fetch', async () => Response.json({ services: [{ service_id: 'S_09', name: 'Gemini 18M', price: 0.6, stock: 10 }, { service_id: 'S_03', name: 'Duolingo 1Y', price: 0.38, stock: 10 }] }))
   const buyer = (await s.request('/api/orders/client', {})).headers.get('set-cookie')!.split(';')[0]
-  const created = await s.request('/api/orders', { key: crypto.randomUUID(), plan, expectedPrice: 1990, email: 'member@example.test' }, buyer)
+  const expectedPrice = plan === 'muse-invite-assist' ? 500 : 1990
+  const created = await s.request('/api/orders', { key: crypto.randomUUID(), plan, expectedPrice, email: 'member@example.test' }, buyer)
   assert.equal(created.status, 201, await created.clone().text())
   const order = (await created.json()).order
   // These cases cover pre-integration manual orders, which have no supplier snapshot.
@@ -33,7 +34,7 @@ test('legacy email orders retain exact prices, immutable purchase notes and manu
   assert.equal(s.db.prepare('SELECT COUNT(*) n FROM recharge_orders').get()!.n, 0)
   const catalog = await (await s.request('/api/catalog')).json()
   assert.equal(catalog.checkoutEnabled, true)
-  assert.deepEqual(catalog.plans.filter((p: { enabled: number }) => p.enabled).map((p: { id: string }) => p.id), ['gemini-pro-18m', 'duolingo-12m', 'devin-max-1m'])
+  assert.deepEqual(catalog.plans.filter((p: { enabled: number }) => p.enabled).map((p: { id: string }) => p.id), ['gemini-pro-18m', 'duolingo-12m', 'devin-max-1m', 'muse-invite-assist'])
   const plan = s.db.prepare("SELECT * FROM catalog_plans WHERE id='gemini-pro-18m'").get()!
   const edited = await s.request('/api/admin/plans/gemini-pro-18m', { priceCents: 1990, enabled: true, version: plan.version, note: '更新领取要求', purchaseNote: '新增购买说明', deliveryInstructions: '新的默认步骤' }, s.admin)
   assert.equal(edited.status, 200)
@@ -42,6 +43,23 @@ test('legacy email orders retain exact prices, immutable purchase notes and manu
   s.env.EMAIL_PRODUCTS_ENABLED = 'false'
   const closed = await s.request('/api/orders', { key: crypto.randomUUID(), plan: 'duolingo-12m', expectedPrice: 1990, email: 'member@example.test' }, s.buyer)
   assert.equal(closed.status, 409)
+})
+
+test('Muse invite assist stays manual, never purchases upstream, and delivers invite-specific mail', async t => {
+  const s = await setup(t, 'muse-invite-assist')
+  assert.equal(s.order.price, 5); assert.equal(s.order.manualFulfillment, true)
+  assert.equal(s.db.prepare('SELECT COUNT(*) n FROM muse_supplier_orders').get()!.n, 0)
+  s.paid()
+  const saved = await s.save('MY-LEGITIMATE-INVITE-CODE')
+  assert.match(saved.delivery.preview.subject, /Muse 新用户邀请码已发货/)
+  assert.match(saved.delivery.preview.text, /48 小时/)
+  assert.doesNotMatch(saved.delivery.preview.text, /账号资料已发货|兑换 CDK/)
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ id: 'mail_muse_invite' }))
+  const sent = await s.act('send')
+  assert.equal(sent.status, 200, await sent.clone().text())
+  const current = (await (await s.request('/api/orders/' + s.order.id, undefined, s.buyer)).json()).order
+  assert.equal(current.status, 'success'); assert.equal(current.delivery.value, 'MY-LEGITIMATE-INVITE-CODE')
+  assert.equal(s.db.prepare('SELECT COUNT(*) n FROM muse_supplier_orders').get()!.n, 0)
 })
 
 test('membership payment uses its own signed Alipay amount and subject; confirmed payment waits for manual email', async t => {
@@ -202,6 +220,10 @@ test('account and link plans carry their own template instead of the generic CDK
   const cases: { plan: string; kind: 'link' | 'cdk'; value: string; subject: RegExp; banned: RegExp }[] = [
     { plan: 'gemini-plus-6m', kind: 'cdk', value: credential, subject: /Gemini Plus 12 个月/, banned: /18 个月|多邻国|兑换 CDK/ },
     { plan: 'muse-account', kind: 'cdk', value: credential, subject: /账号资料已发货/, banned: /多邻国|兑换 CDK|Gemini Pro/ },
+    { plan: 'muse-1b', kind: 'cdk', value: credential, subject: /账号资料已发货/, banned: /多邻国|兑换 CDK|Gemini Pro/ },
+    { plan: 'muse-2b', kind: 'cdk', value: credential, subject: /账号资料已发货/, banned: /多邻国|兑换 CDK|Gemini Pro/ },
+    { plan: 'muse-31b', kind: 'cdk', value: credential, subject: /账号资料已发货/, banned: /多邻国|兑换 CDK|Gemini Pro/ },
+    { plan: 'muse-invite-assist', kind: 'cdk', value: 'PREVIEW-INVITE-CODE', subject: /Muse 新用户邀请码已发货/, banned: /账号资料|兑换 CDK|多邻国/ },
     { plan: 'notion-business-3m', kind: 'cdk', value: credential, subject: /账号资料已发货/, banned: /多邻国|兑换 CDK|Gemini Pro/ },
     { plan: 'adobe-creative-cloud-1m', kind: 'cdk', value: 'adobe@example.test|PW|TOKEN|UUID', subject: /账号资料已发货/, banned: /多邻国|兑换 CDK|Gemini Pro/ },
     { plan: 'devin-max-1m', kind: 'link', value: 'https://claim.example.test/devin/abc', subject: /Devin Max 1 个月/, banned: /Gemini|多邻国|兑换 CDK/ },

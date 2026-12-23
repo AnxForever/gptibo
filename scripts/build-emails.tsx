@@ -9,6 +9,7 @@ import GmailDeliveryEmail from '../emails/gmail-delivery.tsx'
 import ElevenlabsDeliveryEmail from '../emails/elevenlabs-delivery.tsx'
 import GeminiPlusDeliveryEmail from '../emails/gemini-plus-delivery.tsx'
 import AccountDeliveryEmail from '../emails/account-delivery.tsx'
+import InviteDeliveryEmail from '../emails/invite-delivery.tsx'
 import DevinDeliveryEmail from '../emails/devin-delivery.tsx'
 import PartnerOrderCompletedEmail from '../emails/partner-order-completed.tsx'
 import { reminderSubject } from '../emails/reminder-copy.ts'
@@ -50,6 +51,9 @@ if (preview) await writeFile(new URL('../artifacts/emails/delivery-gemini-plus.h
 const accountHtml = await render(createElement(AccountDeliveryEmail))
 templates['delivery-account'] = { subject: '账号资料已发货', html: accountHtml, text: toPlainText(accountHtml) }
 if (preview) await writeFile(new URL('../artifacts/emails/delivery-account.html', import.meta.url), platformEmail(accountHtml).replaceAll('__RECHARGE_DELIVERY_ORDER__', 'YMX-PREVIEW').replaceAll('__RECHARGE_DELIVERY_VALUE__', 'demo@example.test:DEMO-PASSWORD').replaceAll('__RECHARGE_DELIVERY_INSTRUCTIONS__', '此为测试预览，账号资料无效。请通过原订单联系支持。'))
+const inviteHtml = await render(createElement(InviteDeliveryEmail))
+templates['delivery-invite'] = { subject: 'Muse 新用户邀请码已发货', html: inviteHtml, text: toPlainText(inviteHtml) }
+if (preview) await writeFile(new URL('../artifacts/emails/delivery-invite.html', import.meta.url), platformEmail(inviteHtml).replaceAll('__RECHARGE_DELIVERY_ORDER__', 'YMX-PREVIEW').replaceAll('__RECHARGE_DELIVERY_VALUE__', 'PREVIEW-INVITE-CODE').replaceAll('__RECHARGE_DELIVERY_INSTRUCTIONS__', '此为测试预览，邀请码无效。请通过原订单联系支持。'))
 const devinHtml = await render(createElement(DevinDeliveryEmail))
 templates['delivery-devin'] = { subject: 'Devin Max 1 个月 · 领取链接已发货', html: devinHtml, text: toPlainText(devinHtml) }
 if (preview) await writeFile(new URL('../artifacts/emails/delivery-devin.html', import.meta.url), platformEmail(devinHtml).replaceAll('__RECHARGE_DELIVERY_ORDER__', 'YMX-PREVIEW').replaceAll('__RECHARGE_DELIVERY_URL__', 'https://example.com/claim/preview').replaceAll('__RECHARGE_DELIVERY_VALUE__', 'https://example.com/claim/preview').replaceAll('__RECHARGE_DELIVERY_INSTRUCTIONS__', '此为测试预览，请用你自己的 Devin 账号打开链接完成开通。'))

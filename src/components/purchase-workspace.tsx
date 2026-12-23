@@ -43,10 +43,14 @@ function accountSummaryFacts(productId: string, supportsWarranty: boolean, manua
         { label: '售后质保', value: supportsWarranty ? '订单页可查 · 首次登录即改密' : '不支持售后质保', icon: ShieldCheck },
       ]
     case 'muse':
-      return [
-        { label: '交付内容', value: '现成高级账号资料', icon: KeyRound },
+      return manualEmail ? [
+        { label: '交付内容', value: '合法邀请码与兑换说明', icon: KeyRound },
+        { label: '发货速度', value: '付款后人工发货', icon: Sparkles },
+        { label: '兑换说明', value: '自行注册 · 48 小时内兑换 · 不承诺固定 token', icon: ShieldCheck },
+      ] : [
+        { label: '交付内容', value: 'Muse AI 账号资料', icon: KeyRound },
         { label: '发货速度', value: '付款后自动发货', icon: Sparkles },
-        { label: '售后说明', value: supportsWarranty ? '30 分钟内登录改密' : '不支持质保 · 30 分钟内改密', icon: ShieldCheck },
+        { label: '售后说明', value: supportsWarranty ? '2 小时登录质保 · 首次登录即结束' : '不支持质保 · 收到后尽快登录', icon: ShieldCheck },
       ]
     case 'notion':
       return [
@@ -74,10 +78,12 @@ export function PurchaseWorkspace({ product, plans, plan, selected, store, setSe
   const manualEmail = isEmail && planNeedsStaff(plan.id)
   const offer = store.catalog?.find(p => p.id === plan.id)
   const purchaseNote = offer?.purchase_note
-  const supportsWarranty = offer?.supports_warranty !== false
+  const supportsWarranty = offer ? offer.supports_warranty !== false : product.id === 'muse' ? plan.id === 'muse-2b' : true
   const stock = offer?.stock ?? null
   const isSms = product.id === 'codex-sms'
-  const singlePlan = plans.length === 1
+  const museTab = plan.id === 'muse-invite-assist' ? 'assist' : 'ready'
+  const visiblePlans = product.id === 'muse' ? plans.filter(item => museTab === 'assist' ? item.id === 'muse-invite-assist' : item.id !== 'muse-invite-assist') : plans
+  const singlePlan = visiblePlans.length === 1
   const accountFacts = isEmail ? accountSummaryFacts(product.id, supportsWarranty, manualEmail) : null
   const availabilityLabel = !store.checkoutEnabled || !plan.enabled ? '待开放' : stock === 0 ? '已售罄' : stock != null ? `现货 · 剩余 ${stock} 件` : '可购买'
   const availabilityTone = !store.checkoutEnabled || !plan.enabled || stock === 0 ? 'is-muted' : stock != null && stock <= 3 ? 'is-low' : ''
@@ -88,6 +94,7 @@ export function PurchaseWorkspace({ product, plans, plan, selected, store, setSe
             <div className="product-pitch"><h3 key={selected} className="state-enter">{plan.subtitle}</h3><p>{plan.renewalOnly ? '本套餐仅支持已有订阅续费，暂不支持新开。' : product.pitch}</p></div>
             {isEmail && !isGmail && (product.id === 'gemini' || product.id === 'duolingo' || product.id === 'elevenlabs') && <MembershipScene productId={product.id as 'gemini' | 'duolingo' | 'elevenlabs'} />}
             {accountFacts && <dl className="account-facts" aria-label="交付与质保说明">{accountFacts.map(({ label, value, icon: Icon }) => <div key={label}><dt><Icon size={13} aria-hidden="true" />{label}</dt><dd>{value}</dd></div>)}</dl>}
+            {product.id === 'muse' && <div className="plan-options muse-tabs" role="tablist" aria-label="Muse 商品分类"><button type="button" role="tab" aria-selected={museTab === 'ready'} className={museTab === 'ready' ? 'is-selected' : ''} onClick={() => setSelected('muse-1b')}>成品号</button><button type="button" role="tab" aria-selected={museTab === 'assist'} className={museTab === 'assist' ? 'is-selected' : ''} onClick={() => setSelected('muse-invite-assist')}>新用户邀请协助</button></div>}
             <div className="plan-label"><span>{singlePlan ? '当前在售规格' : '选择适合你的计划'}</span><span>{isXGift ? '一次购买' : isEmail ? '一次购买 · ' + product.quantity : isSms ? '按次购买' : '按月订阅'}</span></div>
             {singlePlan ? <div className={`plan-option single-plan-card ${plan.enabled ? 'is-selected' : 'is-disabled'}`}>
               <div className="single-plan-main">
@@ -96,7 +103,7 @@ export function PurchaseWorkspace({ product, plans, plan, selected, store, setSe
               </div>
               <div className="plan-price"><span>¥</span><strong>{plan.price}</strong><span>/ {product.unit}</span></div>
             </div> : <RadioGroup value={plan.id} onValueChange={v => setSelected(v as PlanId)} className="plan-options subscription-plans" aria-label="商品套餐">
-              {plans.map(p => <label key={p.id} className={`plan-option ${plan.id === p.id ? 'is-selected' : ''}`}><div className="plan-option-top"><RadioGroupItem value={p.id} disabled={!p.enabled} id={`plan-${p.id}`} aria-label={`${product.name} ${p.name}${p.renewalOnly ? '，仅续费' : ''}`} /><span>{p.name}</span>{p.renewalOnly ? <Badge variant="outline" className="renewal-badge">仅续费</Badge> : p.id === 'chatgpt-plus-1m' && <span className="recommend-label">日常之选</span>}</div><p>{p.enabled ? p.description : '暂停售卖'}</p><div className="plan-price"><span>¥</span><strong>{p.price}</strong><span>/ {product.unit}</span></div></label>)}
+              {visiblePlans.map(p => <label key={p.id} className={`plan-option ${plan.id === p.id ? 'is-selected' : ''}`}><div className="plan-option-top"><RadioGroupItem value={p.id} disabled={!p.enabled} id={`plan-${p.id}`} aria-label={`${product.name} ${p.name}${p.renewalOnly ? '，仅续费' : ''}`} /><span>{p.name}</span>{p.renewalOnly ? <Badge variant="outline" className="renewal-badge">仅续费</Badge> : p.id === 'chatgpt-plus-1m' && <span className="recommend-label">日常之选</span>}</div><p>{p.enabled ? p.description : '暂停售卖'}</p><div className="plan-price"><span>¥</span><strong>{p.price}</strong><span>/ {product.unit}</span></div></label>)}
             </RadioGroup>}
             <div className="plan-features" key={`features-${selected}`}>{plan.features.map(text => <span key={text}><Check size={14} />{text}</span>)}</div>
             {isEmail && purchaseNote && <p className="membership-purchase-note">{purchaseNote}</p>}{isXGift && <p className="membership-purchase-note">通过 X 官方赠送方式开通，付款前请核对用户名。</p>}<div className="product-bottom"><ShieldCheck size={15} /><span>{isXGift ? '无需提供密码' : isGmail ? '付款后自动邮件发货' : isEmail ? (manualEmail ? '人工发货 · 邮件交付' : '自动发货 · 邮件交付') : isSms ? '单次短信接码' : plan.renewalOnly ? '仅限已有订阅续费' : '自有账号开通'}</span><span className="dot-separator">·</span><span>订单进度可查</span><button className="text-button" onClick={help}>购买须知 <ChevronRight size={13} /></button></div>

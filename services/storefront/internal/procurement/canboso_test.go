@@ -122,19 +122,22 @@ func TestPickKind(t *testing.T) {
 		legacy   string
 		canboso  bool
 		delivery bool
+		muse     bool
 		account  bool
 		want     string
 	}{
-		{"unmapped plan stays unsupported", supply{}, "", true, true, true, ""},
-		{"legacy mapping still works", supply{}, "gmail", false, true, true, "gmail"},
-		{"catalogue row wins", supply{Supplier: "canboso", Product: "p1", Ceiling: 987}, "", true, true, true, "canboso"},
-		{"unconfigured channel falls back to legacy", supply{Supplier: "canboso"}, "gmail", false, true, true, "gmail"},
-		{"unconfigured channel cannot claim a new plan", supply{Supplier: "canboso"}, "", false, true, true, ""},
-		{"delivery row", supply{Supplier: "delivery_supplier", Product: "S_03", Ceiling: 60}, "", true, true, false, "delivery_supplier"},
-		{"delivery row ignored when client missing", supply{Supplier: "delivery_supplier"}, "", true, false, true, ""},
+		{"unmapped plan stays unsupported", supply{}, "", true, true, false, true, ""},
+		{"legacy mapping still works", supply{}, "gmail", false, true, false, true, "gmail"},
+		{"catalogue row wins", supply{Supplier: "canboso", Product: "p1", Ceiling: 987}, "", true, true, false, true, "canboso"},
+		{"unconfigured channel falls back to legacy", supply{Supplier: "canboso"}, "gmail", false, true, false, true, "gmail"},
+		{"unconfigured channel cannot claim a new plan", supply{Supplier: "canboso"}, "", false, true, false, true, ""},
+		{"delivery row", supply{Supplier: "delivery_supplier", Product: "S_03", Ceiling: 60}, "", true, true, false, false, "delivery_supplier"},
+		{"delivery row ignored when client missing", supply{Supplier: "delivery_supplier"}, "", true, false, false, true, ""},
+		{"muse row", supply{Supplier: "muse_supplier", Product: "muse-1b", Ceiling: 2500}, "", false, false, true, false, "muse_supplier"},
+		{"muse row ignored when client missing", supply{Supplier: "muse_supplier"}, "", false, false, false, false, ""},
 	}
 	for _, c := range cases {
-		if got := pickKind(c.sp, c.legacy, c.canboso, c.delivery, c.account); got != c.want {
+		if got := pickKind(c.sp, c.legacy, c.canboso, c.delivery, c.muse, c.account); got != c.want {
 			t.Fatalf("%s: pickKind=%q want %q", c.name, got, c.want)
 		}
 	}
@@ -147,18 +150,20 @@ func TestResolveKind(t *testing.T) {
 		legacy   string
 		canboso  bool
 		delivery bool
+		muse     bool
 		account  bool
 		want     string
 	}{
-		{"format without a supplier is staff-delivered", supply{DeliveryKind: "link"}, "", true, true, true, "manual"},
-		{"staff-delivered code plans work too", supply{DeliveryKind: "cdk"}, "", false, false, false, "manual"},
-		{"legacy mapping outranks manual", supply{DeliveryKind: "link"}, "delivery_supplier", false, false, false, "delivery_supplier"},
-		{"a named supplier never falls back to manual", supply{Supplier: "canboso", DeliveryKind: "cdk"}, "", false, true, true, ""},
-		{"no format and no supplier stays unsupported", supply{}, "", true, true, true, ""},
-		{"configured supplier still wins", supply{Supplier: "canboso", DeliveryKind: "cdk"}, "", true, true, true, "canboso"},
+		{"format without a supplier is staff-delivered", supply{DeliveryKind: "link"}, "", true, true, false, true, "manual"},
+		{"staff-delivered code plans work too", supply{DeliveryKind: "cdk"}, "", false, false, false, false, "manual"},
+		{"legacy mapping outranks manual", supply{DeliveryKind: "link"}, "delivery_supplier", false, false, false, false, "delivery_supplier"},
+		{"a named supplier never falls back to manual", supply{Supplier: "canboso", DeliveryKind: "cdk"}, "", false, true, false, true, ""},
+		{"no format and no supplier stays unsupported", supply{}, "", true, true, false, true, ""},
+		{"configured supplier still wins", supply{Supplier: "canboso", DeliveryKind: "cdk"}, "", true, true, false, true, "canboso"},
+		{"configured muse supplier wins", supply{Supplier: "muse_supplier", DeliveryKind: "cdk"}, "", false, false, true, false, "muse_supplier"},
 	}
 	for _, c := range cases {
-		if got := resolveKind(c.sp, c.legacy, c.canboso, c.delivery, c.account); got != c.want {
+		if got := resolveKind(c.sp, c.legacy, c.canboso, c.delivery, c.muse, c.account); got != c.want {
 			t.Fatalf("%s: resolveKind=%q want %q", c.name, got, c.want)
 		}
 	}

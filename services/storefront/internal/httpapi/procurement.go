@@ -18,6 +18,15 @@ func registerProcurement(admin *gin.RouterGroup, s *procurement.Service, token f
 		}
 		c.JSON(200, v)
 	}
+	admin.GET("/muse_supplier/preflight", func(c *gin.Context) {
+		plan := c.DefaultQuery("plan", "muse-1b")
+		if len(plan) > 64 {
+			fail(c, fault.New(400, "套餐编号无效。"))
+			return
+		}
+		v, e := s.MusePreflight(c.Request.Context(), plan)
+		reply(c, v, e)
+	})
 	admin.GET("/account_supplier", func(c *gin.Context) {
 		var goods, ceiling any
 		if s.GoodsID > 0 {
@@ -41,7 +50,7 @@ func registerProcurement(admin *gin.RouterGroup, s *procurement.Service, token f
 		v, e := s.Goods(c.Request.Context(), 1, "", id)
 		reply(c, v, e)
 	})
-	for suffix, kind := range map[string]string{"account_supplier": "gmail", "delivery_supplier": "delivery_supplier", "canboso": "canboso", "inventory": "inventory"} {
+	for suffix, kind := range map[string]string{"account_supplier": "gmail", "delivery_supplier": "delivery_supplier", "muse_supplier": "muse_supplier", "canboso": "canboso", "inventory": "inventory"} {
 		admin.GET("/orders/:id/"+suffix, func(c *gin.Context) { v, e := s.View(c.Request.Context(), kind, c.Param("id")); reply(c, v, e) })
 		admin.POST("/orders/:id/"+suffix, func(c *gin.Context) {
 			var in procurement.AdminInput

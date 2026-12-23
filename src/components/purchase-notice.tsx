@@ -7,6 +7,22 @@ import { productForPlan } from '@/lib/products'
 import '@/styles/purchase-notice.css'
 
 function fulfillmentNotice(plan: PlanId) {
+  if (plan === 'muse-invite-assist') return {
+    emphasis: 'Muse 新用户邀请协助：人工交付合法邀请码与兑换说明，不承诺固定 token 到账。',
+    steps: ['付款确认后，邀请码与兑换说明将发送至下单邮箱，也可在订单页查看。', '请自行注册 Muse 新账号，并在注册后 48 小时内按说明兑换。', '实际 token 与兑换结果以 Muse 页面为准；不要购买、共享或批量注册账号。'],
+  }
+  if (plan === 'muse-1b') return {
+    emphasis: 'Muse AI 1B Tokens，售价 ¥0.50，本套餐不支持售后质保。',
+    steps: ['付款确认后自动发货，在订单页或下单邮箱查看账号资料。', '请使用干净美国 IP 登录；上游可能要求人工验证或绑定支付方式。', '首次生成视频请使用简单英文提示词，例如 A running dog in a park。', '不要转发账号资料，也不要用同一设备批量登录多个账号。'],
+  }
+  if (plan === 'muse-31b') return {
+    emphasis: 'Muse AI 账号自动发货，本套餐不支持售后质保。',
+    steps: ['付款确认后自动发货，在订单页或下单邮箱查看账号资料。', '请完整保存资料，使用干净 IP 尽快登录并自行核对结果。', '购买后不要修改账号资料或绑定 Facebook，不要转发账号资料。'],
+  }
+  if (plan === 'muse-2b') return {
+    emphasis: 'Muse AI 账号自动发货，提供 2 小时登录质保。',
+    steps: ['付款确认后自动发货，在订单页或下单邮箱查看账号资料。', '请完整保存资料，使用干净 IP 尽快登录；首次登录即结束质保。', '购买后不要修改账号资料或绑定 Facebook，不要转发账号资料。'],
+  }
   switch (productForPlan(plan).id) {
     case 'chatgpt': return {
       emphasis: '成品号自动发货，付款确认后在订单页和下单邮箱查看账号资料。',
@@ -29,8 +45,8 @@ function fulfillmentNotice(plan: PlanId) {
       steps: ['付款确认后自动发货，在订单页或邮箱查收四段资料：邮箱、邮箱密码、Creator 密码、邮箱查看链接。', '账号为现成稳定账号，含 131K 积分/月；收到后 30 分钟内登录并修改密码，超时或逾期提交的售后不再受理。'],
     }
     case 'muse': return {
-      emphasis: '现成高级账号自动发货，付款后 30 分钟内登录并修改密码。',
-      steps: ['付款确认后自动发货，在订单页或下单邮箱查看账号资料。', '请在付款后 30 分钟内登录并修改密码，自行核对登录结果。'],
+      emphasis: '历史 Muse 高级账号订单，资料自动交付。',
+      steps: ['请在订单页或下单邮箱查看账号资料。', '历史订单按购买时页面说明处理，请勿转发账号资料。'],
     }
     case 'notion': return {
       emphasis: '付款确认后自动发货，请在订单页或下单邮箱查收开通资料。',

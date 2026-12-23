@@ -6,7 +6,7 @@ import (
 
 func TestRehearsalDisablesEveryLiveIntegration(t *testing.T) {
 	t.Setenv("MIGRATION_REHEARSAL", "true")
-	for _, name := range []string{"ALIPAY_ENABLED", "GATEWAYA_ENABLED", "GATEWAYB_ENABLED", "PAYMENT_CHECKOUT_ENABLED", "RECHARGE_ENABLED", "DELIVERY_SUPPLIER_ENABLED", "ACCOUNT_SUPPLIER_ENABLED", "EMAIL_PRODUCTS_ENABLED", "XGIFT_ENABLED", "XGIFT_PLATFORM_ENABLED", "TELEGRAM_ENABLED", "FEISHU_PAYOUT_ENABLED", "PAYMENT_TEST_ENABLED", "ORDER_TESTING_ENABLED", "MAIL_ENABLED"} {
+	for _, name := range []string{"ALIPAY_ENABLED", "GATEWAYA_ENABLED", "GATEWAYB_ENABLED", "PAYMENT_CHECKOUT_ENABLED", "RECHARGE_ENABLED", "DELIVERY_SUPPLIER_ENABLED", "MUSE_SUPPLIER_ENABLED", "ACCOUNT_SUPPLIER_ENABLED", "EMAIL_PRODUCTS_ENABLED", "XGIFT_ENABLED", "XGIFT_PLATFORM_ENABLED", "TELEGRAM_ENABLED", "FEISHU_PAYOUT_ENABLED", "PAYMENT_TEST_ENABLED", "ORDER_TESTING_ENABLED", "MAIL_ENABLED"} {
 		t.Setenv(name, "true")
 	}
 	p, e := LoadPayments()
@@ -18,7 +18,7 @@ func TestRehearsalDisablesEveryLiveIntegration(t *testing.T) {
 		t.Fatal("Recharge not isolated", e)
 	}
 	pc, e := LoadProcurement()
-	if e != nil || pc.DeliverySupplier != nil || pc.AccountSupplier != nil || pc.EmailEnabled {
+	if e != nil || pc.DeliverySupplier != nil || pc.MuseSupplier != nil || pc.AccountSupplier != nil || pc.EmailEnabled {
 		t.Fatal("procurement not isolated", e)
 	}
 	xg, e := LoadXGift()

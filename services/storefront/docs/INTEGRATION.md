@@ -14,6 +14,7 @@
 | **聚合支付 A / B** | ⚠️ 签名逻辑完整，**主机名被替换成保留域名** | 换回真实主机 + 核对字段 |
 | **充值（ChatGPT 系列）** | ⚠️ 约 2400 行逻辑完整，**端点被匿名化** | 换回真实端点 + 核对签名串 |
 | **邮件交付供货商**（Gemini / Duolingo） | ⚠️ **框架与协议已实现**（`DeliverySupplier`），商品映射在 `mappings` | 换上游只需改 `mappings` 和 `DELIVERY_SUPPLIER_API_BASE` |
+| **Muse 钱包供货商**（1B / 2B / 31B） | ✅ **Go 与 Worker 双端实现**，迁移默认关闭 | 配置密钥、商品映射与汇率，充值供应商钱包并完成验收后开启 |
 | **账号供货商**（Gmail） | ❌ **仅框架** | 按上游文档实现 |
 | **X 赠送**（X Premium） | ❌ **仅框架** | 按上游文档实现 |
 
@@ -70,6 +71,8 @@ pc.PaymentReady = opts.Payments != nil &&
 | `codex-sms-once` | Codex 接码 | **充值** | `RECHARGE_*` |
 | `gemini-pro-18m` | Gemini Pro | **邮件交付供货商** | `DELIVERY_SUPPLIER_*` |
 | `duolingo-12m` | Duolingo | **邮件交付供货商** | `DELIVERY_SUPPLIER_*` |
+| `muse-1b` / `muse-2b` / `muse-31b` | Muse AI Tokens 成品号 | **Muse 钱包供货商** | `MUSE_SUPPLIER_*` |
+| `muse-invite-assist` | Muse AI 新用户邀请协助 | **人工邮件交付** | 邮件与支付配置 |
 | `gmail-account` | Gmail 账号 | **账号供货商** | `ACCOUNT_SUPPLIER_*` |
 | `adobe-creative-cloud-1m` | Adobe Creative Cloud 全家桶 | **本地成品号库存** | 现有 `AUTH_SECRET` + 邮件/支付公共门槛 |
 | `x-premium-3m` / `x-premium-6m` | X Premium | **X 赠送** | `XGIFT_*` / `XGIFT_PLATFORM_*` |
@@ -163,6 +166,32 @@ var mappings = map[string]struct{ ID string; Ceiling int64 }{
 ```
 
 短字段情况下，`success` + 扣款额 + 交付值数量就是完成凭证：退款与部分交付在上游语义里必然表现为别的 `status`。若 `status` 为 `refunded` 但缺少退款计数器，系统**保持 pending 而不判失败** —— 扣款可能还没退回，误判会让客户钱货两空。
+
+### 3.1 Muse 钱包供货商（1B / 2B / 31B）
+
+Go 与 Worker 都实现了 `muse_supplier` 通道。迁移只新增三个默认关闭的套餐；历史 `muse-account` 保留用于旧订单查询，不再接受新订单。
+
+```ini
+MUSE_SUPPLIER_ENABLED=true
+MUSE_SUPPLIER_CHECKOUT_ENABLED=false
+MUSE_SUPPLIER_API_BASE=https://上游真实地址
+MUSE_SUPPLIER_API_KEY_FILE=/run/integrations/muse_supplier
+MUSE_SUPPLIER_PRODUCTS={"muse-1b":"上游商品ID","muse-2b":"上游商品ID","muse-31b":"上游商品ID"}
+MUSE_SUPPLIER_CNY_PER_USD=7.1
+```
+
+Worker 使用 `MUSE_SUPPLIER_API_KEY`（通过 Wrangler secret 注入），其余变量相同。
+
+**安全约束**：
+
+- 上游按 VND 计费，接口没有 `Idempotency-Key` 或商户订单号。每个本地采购只允许自动提交一次；创建响应丢失后进入 `unknown`，定时任务只查询，不重发。
+- 管理员在 `/api/admin/orders/:id/muse_supplier` 核对供应商后台后，可绑定原供应商单号，或确认原采购未扣款、未发货。绑定前不会自动匹配历史订单。
+- 套餐映射使用仓库内的中性 ID；真实上游地址、密钥和商品 ID 只放部署配置。迁移中的 VND 上限分别为 2500 / 3500 / 33000，实际采购金额与人民币成本按核验后的订单入账。
+- 供应商钱包需人工充值。`MUSE_SUPPLIER_CHECKOUT_ENABLED=false` 或钱包余额不足时不会发起采购。
+
+**上线顺序**：先保持套餐与 checkout 关闭，配置密钥和映射，给供应商钱包充值，再用受控验收确认商品、库存、创建订单和详情查询；最后启用三个套餐与 `MUSE_SUPPLIER_CHECKOUT_ENABLED=true`。回滚时先关闭 checkout，再禁用三个套餐。
+
+`muse-invite-assist` 是独立的合规人工商品：售价 ¥0.50，工作人员邮件交付合法邀请码与兑换说明，顾客自行注册并在 48 小时内兑换。它不调用供应商、不存储账号密码、不承诺固定 token 到账，也不支持批量填码。Ready-made 成品号在供应商授权、钱包充值与保修口径澄清前保持关闭；页面必须保留“非官方转售、可能封禁”的风险提示。
 
 ### 4. 账号供货商（Gmail）
 

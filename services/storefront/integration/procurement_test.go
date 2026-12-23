@@ -232,6 +232,109 @@ func TestCanbosoImmediateRecoveryAndDelivery(t *testing.T) {
 	}
 }
 
+func TestMuseSupplierAmbiguousCreateNeverReplaysAndAdminAttachmentRecovers(t *testing.T) {
+	owner, app, a, h, authMail := identityFixture(t)
+	admin := login(t, h, authMail, "admin", "")
+	sender := &frozenMail{}
+	client, _ := procurement.NewMuseSupplier("https://muse.example.test", "fixture-key", map[string]string{"muse-1b": "upstream-muse-1b"})
+	createCalls, queryCalls := 0, 0
+	loseCreate := true
+	client.HTTP.Transport = rechargeTransport(func(r *http.Request) (*http.Response, error) {
+		var data any
+		switch r.URL.Path {
+		case "/api/products":
+			data = map[string]any{"success": true, "products": []any{map[string]any{"id": "upstream-muse-1b", "name": "Muse AI 1B", "price": 2500, "stock": 10, "format": "text"}}, "usdt_rate": 26000}
+		case "/api/wallet/balance":
+			data = map[string]any{"success": true, "balance": 100000}
+		case "/api/orders":
+			if r.Method == "GET" {
+				data = map[string]any{"success": true, "orders": []any{map[string]any{"order_id": "muse-order-1", "product_name": "Muse AI 1B", "quantity": 1, "total_price": 2500, "status": "completed"}}}
+				break
+			}
+			createCalls++
+			body, _ := io.ReadAll(r.Body)
+			if string(body) != `{"product_id":"upstream-muse-1b","quantity":1}` || r.Header.Get("Idempotency-Key") != "" {
+				t.Fatal("Muse create changed the frozen request", string(body), r.Header.Get("Idempotency-Key"))
+			}
+			if loseCreate {
+				return nil, errors.New("timeout after supplier accepted purchase")
+			}
+			data = map[string]any{"success": true, "order_id": "muse-order-1", "product_id": "upstream-muse-1b", "quantity": 1, "total_price": 2500, "status": "completed", "items": []string{"fixture@example.test\nfixture-mail-password\nfixture-account-password\nhttps://mail.example.test/inbox"}, "items_count": 1, "refunded": 0}
+		case "/api/orders/muse-order-1":
+			queryCalls++
+			data = map[string]any{"success": true, "order": map[string]any{"order_id": "muse-order-1", "product_id": "upstream-muse-1b", "quantity": 1, "total_price": 2500, "status": "completed", "items": []string{"fixture@example.test\nfixture-mail-password\nfixture-account-password\nhttps://mail.example.test/inbox"}}}
+		default:
+			t.Fatal("unexpected Muse path", r.URL.Path)
+		}
+		b, _ := json.Marshal(data)
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(b)))}, nil
+	})
+	execSQL(t, owner, `UPDATE catalog_plans SET enabled=true,price_cents=990,supplier='muse_supplier',supplier_product='muse-1b',supplier_ceiling_cents=2500 WHERE id='muse-1b'`)
+	pay := payments.Service{Store: app, Provider: &paymentFake{account: "fixture"}, Checkout: true, NotifyOrigin: testOrigin}
+	service := &procurement.Service{Store: app, Auth: a, Delivery: delivery.Service{Store: app, Sender: sender, Origin: testOrigin}, EmailEnabled: true, PaymentReady: true, MuseEnabled: true, MuseSupplier: client, MuseFX: 7.1}
+	router := httpapi.Router(app, "fixture", slog.New(slog.NewTextHandler(io.Discard, nil)), httpapi.Options{Origin: testOrigin, Auth: a, MailSender: sender, Payments: &pay, Procurement: service})
+	buyer := &http.Cookie{Name: "__Host-sf_buyer", Value: security.Token()}
+	out := object(t, request(router, "POST", "/api/orders", map[string]any{"plan": "muse-1b", "email": "buyer@example.test", "key": security.ID(), "expectedPrice": 990}, buyer), 201)["order"].(map[string]any)
+	id := out["id"].(string)
+	execSQL(t, owner, `UPDATE orders SET payment_status='paid',status='session' WHERE id=$1`, id)
+	if e := service.Fulfill(context.Background(), id); e == nil || createCalls != 1 {
+		t.Fatal("ambiguous Muse create was not parked", e, createCalls)
+	}
+	execSQL(t, owner, `UPDATE muse_supplier_orders SET next_check_at=0 WHERE order_id=$1`, id)
+	if e := service.Fulfill(context.Background(), id); e != nil || createCalls != 1 {
+		t.Fatal("Muse create was replayed without a supplier ID", e, createCalls)
+	}
+	view, e := service.View(context.Background(), "muse_supplier", id)
+	if e != nil {
+		t.Fatal(e)
+	}
+	purchase := view["purchase"].(map[string]any)
+	updated := purchase["updatedAt"].(int64)
+	o, e := orders.Get(context.Background(), app.DB, id, nil, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = service.Act(context.Background(), "muse_supplier", id, admin.Value, procurement.AdminInput{Action: "attach-order", Confirmed: true, SupplierOrder: "muse-order-1", OrderVersion: &o.Version, Updated: &updated, Note: "已在供应商后台核对商品、数量、金额与交付内容"}); e != nil {
+		t.Fatal(e)
+	}
+	execSQL(t, owner, `UPDATE muse_supplier_orders SET next_check_at=0 WHERE order_id=$1`, id)
+	if e = service.Fulfill(context.Background(), id); e != nil {
+		t.Fatal(e)
+	}
+	o, e = orders.Get(context.Background(), app.DB, id, nil, false)
+	if e != nil || o.Status != "success" || createCalls != 1 || queryCalls != 1 || len(sender.bodies) != 1 {
+		t.Fatal("Muse attachment did not recover exactly one purchase", e, o.Status, createCalls, queryCalls, len(sender.bodies))
+	}
+	var actualVND, actualUSD, cost int64
+	if e = owner.DB.QueryRow(context.Background(), `SELECT actual_vnd,actual_usd_cents,actual_cost_cents FROM muse_supplier_orders WHERE order_id=$1`, id).Scan(&actualVND, &actualUSD, &cost); e != nil || actualVND != 2500 || actualUSD != 10 || cost != 68 {
+		t.Fatal("Muse cost snapshot wrong", e, actualVND, actualUSD, cost)
+	}
+	body, _ := json.Marshal(view)
+	if strings.Contains(string(body), "fixture-account-password") || strings.Contains(string(body), "fixture@example.test") {
+		t.Fatal("Muse credentials leaked through admin summary")
+	}
+}
+
+func TestMuseSupplierLowMarginBlocksCheckout(t *testing.T) {
+	owner, app, a, h, authMail := identityFixture(t)
+	_ = login(t, h, authMail, "admin", "")
+	client, _ := procurement.NewMuseSupplier("https://muse.example.test", "fixture-key", map[string]string{"muse-1b": "upstream-muse-1b"})
+	client.HTTP.Transport = rechargeTransport(func(r *http.Request) (*http.Response, error) {
+		data := map[string]any{"success": true, "products": []any{map[string]any{"id": "upstream-muse-1b", "name": "Muse AI 1B", "price": 2500, "stock": 10, "format": "text"}}, "usdt_rate": 26000}
+		b, _ := json.Marshal(data)
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(b)))}, nil
+	})
+	execSQL(t, owner, `UPDATE catalog_plans SET enabled=true,price_cents=50,supplier='muse_supplier',supplier_product='muse-1b',supplier_ceiling_cents=2500 WHERE id='muse-1b'`)
+	pay := payments.Service{Store: app, Provider: &paymentFake{account: "fixture"}, Checkout: true, NotifyOrigin: testOrigin}
+	service := &procurement.Service{Store: app, Auth: a, EmailEnabled: true, PaymentReady: true, MuseEnabled: true, MuseSupplier: client, MuseFX: 7.1}
+	router := httpapi.Router(app, "fixture", slog.New(slog.NewTextHandler(io.Discard, nil)), httpapi.Options{Origin: testOrigin, Auth: a, Payments: &pay, Procurement: service})
+	buyer := &http.Cookie{Name: "__Host-sf_buyer", Value: security.Token()}
+	response := request(router, "POST", "/api/orders", map[string]any{"plan": "muse-1b", "email": "buyer@example.test", "key": security.ID(), "expectedPrice": 50}, buyer)
+	if response.Code != 409 {
+		t.Fatal("low-margin Muse checkout was not blocked", response.Code)
+	}
+}
+
 func TestDeliverySupplierReceiptRecoveryRequiresExactRejectedAttempt(t *testing.T) {
 	owner, app, a, h, authMail := identityFixture(t)
 	admin := login(t, h, authMail, "admin", "")

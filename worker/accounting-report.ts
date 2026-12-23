@@ -41,7 +41,7 @@ export async function accountingReport(env: Env, url: URL) {
     CASE WHEN o.payment_status='paid' AND o.status='success' THEN 1 ELSE 0 END completed,
     CASE WHEN o.payment_status='paid' THEN o.price_cents ELSE 0 END paid_cents,
     CASE WHEN o.payment_status='paid' THEN MAX(o.refunded_cents,COALESCE(t.refunded_cents,0)) ELSE 0 END refund_cents,
-    CASE WHEN o.payment_status='paid' AND o.status='success' THEN COALESCE(i.cost_cents,CASE WHEN o.plan='gmail-account' THEN k.actual_cost_cents WHEN n.order_id IS NOT NULL THEN n.actual_cost_cents ELSE c.cost_cents END) ELSE 0 END cost_cents,
+    CASE WHEN o.payment_status='paid' AND o.status='success' THEN COALESCE(i.cost_cents,CASE WHEN o.plan='gmail-account' THEN k.actual_cost_cents WHEN n.order_id IS NOT NULL THEN n.actual_cost_cents WHEN m.order_id IS NOT NULL THEN m.actual_cost_cents ELSE c.cost_cents END) ELSE 0 END cost_cents,
     CASE WHEN o.payment_status<>'paid' OR o.status<>'success' OR o.partner_id IS NULL THEN 0
       WHEN o.cost_cents IS NULL OR (t.order_id IS NOT NULL AND t.merchant_margin_cents IS NULL) THEN NULL
       ELSE ${profitSql('o')} END commission_cents,
@@ -49,6 +49,7 @@ export async function accountingReport(env: Env, url: URL) {
     FROM orders o LEFT JOIN recharge_orders t ON t.order_id=o.id
     LEFT JOIN account_supplier_orders k ON k.order_id=o.id
     LEFT JOIN delivery_supplier_orders n ON n.order_id=o.id
+    LEFT JOIN muse_supplier_orders m ON m.order_id=o.id
     LEFT JOIN accounting_items i ON i.order_id=o.id AND i.kind='order'
     LEFT JOIN accounting_costs c ON c.plan=o.plan WHERE ${clauses.join(' AND ')}`
   const rows = `SELECT q.*,CASE WHEN completed=0 THEN 0 WHEN held=1 THEN NULL ELSE paid_cents-refund_cents-cost_cents-commission_cents END profit_cents FROM (${source}) q`

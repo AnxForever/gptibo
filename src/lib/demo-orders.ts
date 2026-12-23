@@ -10,7 +10,10 @@ export const PLANS = [
   { id: 'gemini-plus-6m', productId: 'gemini', name: '12 个月会员', price: 13.9, renewalOnly: false, subtitle: '让灵感，多一点时间。', description: '12 个月会员 · 账号资料邮件交付', features: ['12 个月会员', '账号资料邮件交付', '自动发货 · 订单页可查看'] },
   { id: 'duolingo-12m', productId: 'duolingo', name: '1 年会员', price: 19.9, renewalOnly: false, subtitle: '和 Duo 一起，把学习继续。', description: '1 年会员 · 兑换 CDK 邮件交付', features: ['1 年会员', '邮件兑换 CDK', '自动发货 · 订单页可领取'] },
   { id: 'elevenlabs-creator-3m', productId: 'elevenlabs', name: 'Creator · 3 个月', price: 40, renewalOnly: false, subtitle: '把文字，变成声音。', description: 'Creator 会员 3 个月 · 现成稳定账号，账号资料邮件交付', features: ['Creator 会员 3 个月 · 131K 积分/月', '现成稳定账号 · 邮件交付', '付款后 30 分钟内改密 · 不支持质保'] },
-  { id: 'muse-account', productId: 'muse', name: '高级账号', price: 15.9, renewalOnly: false, subtitle: '把灵感，变成作品。', description: 'Muse AI 高级账号 · 账号资料邮件交付', features: ['现成高级账号', '账号资料邮件交付', '付款后 30 分钟内改密 · 不支持质保'] },
+  { id: 'muse-1b', productId: 'muse', name: '1B Tokens', price: 0.5, renewalOnly: false, subtitle: '把灵感，变成作品。', description: 'Muse AI 1B Tokens · 账号资料邮件交付', features: ['1B Tokens', '账号资料邮件交付', '¥0.50 · 不支持质保 · 收到后尽快登录'] },
+  { id: 'muse-2b', productId: 'muse', name: '2B Tokens', price: 14.9, renewalOnly: false, subtitle: '把灵感，变成作品。', description: 'Muse AI 2B Tokens · 账号资料邮件交付', features: ['2B Tokens', '账号资料邮件交付', '2 小时登录质保 · 首次登录即结束'] },
+  { id: 'muse-31b', productId: 'muse', name: '31B Tokens', price: 39.9, renewalOnly: false, subtitle: '把灵感，变成作品。', description: 'Muse AI 31B Tokens · 账号资料邮件交付', features: ['31B Tokens', '账号资料邮件交付', '不支持质保 · 收到后尽快登录'] },
+  { id: 'muse-invite-assist', productId: 'muse', name: '新用户邀请协助', price: 0.5, renewalOnly: false, subtitle: '用你自己的账号，安全开始。', description: '合法邀请码与兑换说明 · 人工邮件交付', features: ['邀请码与兑换说明', '自行注册 · 48 小时内兑换', '不承诺固定 token · 不支持质保'] },
   { id: 'notion-business-3m', productId: 'notion', name: 'Business · 3 个月', price: 13.9, renewalOnly: false, subtitle: '三个月，把想法收好。', description: 'Notion Business 3 个月 · 开通资料邮件交付', features: ['Business 工作空间 3 个月', '开通资料邮件交付', '自动发货 · 订单页可查看'] },
   { id: 'devin-max-1m', productId: 'devin', name: '1 个月', price: 240, renewalOnly: false, subtitle: '你的 AI 工程师，替你写代码。', description: 'Devin Max 1 个月 · 专属开通链接人工交付', features: ['Devin Max 会员 1 个月', '专属开通链接 · 人工发货', '仅 1 份 · 不支持售后质保'] },
   { id: 'gmail-account', productId: 'gmail', name: '美国长效白号 · 带 2FA', price: 18.8, renewalOnly: false, subtitle: '一个邮箱，让连接开始。', description: '个人 Gmail 白号 · 账号资料自动邮件交付', features: ['美国个人白号 · 带 2FA', '付款后自动邮件发货', '购买当天首次登录质保'] },
@@ -20,6 +23,7 @@ export const PLANS = [
 // `plus` and the Pro tiers were sold as own-account top-ups; the shop now sells
 // the ready-made `chatgpt-plus-1m` account instead.
 const RETIRED_PLANS = [
+  { id: 'muse-account', productId: 'muse', name: '高级账号', price: 15.9, renewalOnly: false },
   { id: 'plus', productId: 'chatgpt', name: 'Plus', price: 139, renewalOnly: false },
   { id: 'pro-5x', productId: 'chatgpt', name: 'Pro 5×', price: 699, renewalOnly: false },
   // Keep the existing ID for supplier mappings and historical orders.

@@ -110,17 +110,23 @@ export function ProductCatalog({ onHelp, onOrders, onNavigate, offers, catalogRe
     })
   }
 
+  const listedEmailProducts = new Set<string>()
   for (const [planId, product] of Object.entries(EMAIL_PRODUCTS)) {
     const id = product.productId
-    if (id === 'gmail' || id === 'chatgpt' || 'legacy' in product) continue
+    if (id === 'gmail' || id === 'chatgpt' || 'legacy' in product || listedEmailProducts.has(id)) continue
     const offer = available.find(plan => plan.id === planId)
     if (!offer) continue
+    listedEmailProducts.add(id)
     const name = id === 'elevenlabs' ? 'ElevenLabs Creator' : id === 'notion' ? 'Notion Business' : t(productNameForId(id))
+    const muse = id === 'muse'
+    const museOffers = muse ? available.filter(plan => plan.product_id === 'muse') : []
     cards.push({
       id, name, group: id === 'duolingo' ? 'learning' : id === 'notion' || id === 'adobe' ? 'tool' : 'ai', keywords: product.name,
-      badge: t(product.duration === '长期' ? '长期' : product.duration + '会员'),
-      spec: `${t(product.label)} · ${t('manual' in product ? '人工发货' : '自动发货')}`, price: offer.price_cents / 100, stock: offer.stock,
-      unit: product.duration === '长期' ? t(' / 个') : ' / ' + t(product.duration), artwork: <MembershipScene productId={id} />,
+      badge: t(muse ? '成品号 / 邀请协助' : product.duration + '会员'),
+      spec: muse ? t('成品号 · 新用户邀请协助') : `${t(product.label)} · ${t('manual' in product ? '人工发货' : '自动发货')}`,
+      price: muse ? Math.min(...museOffers.map(plan => plan.price_cents)) / 100 : offer.price_cents / 100,
+      stock: muse ? null : offer.stock,
+      unit: muse ? t(' / 个') : ' / ' + t(product.duration), artwork: <MembershipScene productId={id} />,
     })
   }
 

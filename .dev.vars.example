@@ -53,6 +53,13 @@ DELIVERY_SUPPLIER_API_KEY= # Configure locally; never commit a real value.
 DELIVERY_SUPPLIER_CHECKOUT_ENABLED=false
 DELIVERY_SUPPLIER_CNY_PER_USD= # Configure locally; never commit a real value.
 
+# Wallet-based Muse account supplier. Configure the real origin and key locally.
+MUSE_SUPPLIER_API_BASE=
+MUSE_SUPPLIER_API_KEY= # Configure locally; never commit a real value.
+MUSE_SUPPLIER_PRODUCTS={}
+MUSE_SUPPLIER_CHECKOUT_ENABLED=false
+MUSE_SUPPLIER_CNY_PER_USD= # Configure locally; never commit a real value.
+
 # Gateway B (production aggregate gateway). Keep the merchant key in a secret.
 GATEWAYB_ENABLED="false"
 GATEWAYB_PID= # Configure locally; never commit a real value.

@@ -11,7 +11,11 @@ export const EMAIL_PRODUCTS = {
   'gemini-plus-6m': { productId: 'gemini', name: 'Gemini Plus 12 个月会员', kind: 'cdk', label: '账号资料', duration: '12 个月' },
   'duolingo-12m': { productId: 'duolingo', name: '多邻国 1 年会员', kind: 'cdk', label: '兑换 CDK', duration: '1 年' },
   'elevenlabs-creator-3m': { productId: 'elevenlabs', name: 'ElevenLabs Creator 3 个月', kind: 'cdk', label: '账号资料', duration: '3 个月' },
-  'muse-account': { productId: 'muse', name: 'Muse AI 高级账号', kind: 'cdk', label: '账号资料', duration: '长期' },
+  'muse-account': { productId: 'muse', name: 'Muse AI 高级账号', kind: 'cdk', label: '账号资料', duration: '长期', legacy: true },
+  'muse-1b': { productId: 'muse', name: 'Muse AI · 1B Tokens', kind: 'cdk', label: '账号资料', duration: '1B Tokens' },
+  'muse-2b': { productId: 'muse', name: 'Muse AI · 2B Tokens', kind: 'cdk', label: '账号资料', duration: '2B Tokens' },
+  'muse-31b': { productId: 'muse', name: 'Muse AI · 31B Tokens', kind: 'cdk', label: '账号资料', duration: '31B Tokens' },
+  'muse-invite-assist': { productId: 'muse', name: 'Muse AI · 新用户邀请协助', kind: 'cdk', label: '邀请码与兑换说明', duration: '1 个邀请码', manual: true },
   // The supplier calls this an onboarding hand-off rather than an account, so
   // the label stays neutral: credentials and invite links both read correctly.
   'notion-business-3m': { productId: 'notion', name: 'Notion Business 3 个月', kind: 'cdk', label: '开通资料', duration: '3 个月' },

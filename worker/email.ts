@@ -3,15 +3,19 @@ import type { Env } from './platform.ts'
 import { membershipClaimUrl } from '../shared/membership-claim.ts'
 import { boundedResponseText } from './bounded-response.ts'
 
-export type VerificationKind = Exclude<keyof typeof emailTemplates, 'partner-welcome' | 'recharge-reminder' | 'delivery-link' | 'delivery-cdk' | 'delivery-duolingo-link' | 'delivery-gmail' | 'delivery-elevenlabs' | 'delivery-gemini-plus' | 'delivery-account' | 'delivery-devin'>
+export type VerificationKind = Exclude<keyof typeof emailTemplates, 'partner-welcome' | 'recharge-reminder' | 'delivery-link' | 'delivery-cdk' | 'delivery-duolingo-link' | 'delivery-gmail' | 'delivery-elevenlabs' | 'delivery-gemini-plus' | 'delivery-account' | 'delivery-invite' | 'delivery-devin'>
 
 // Mirrors credentialPlans/linkPlans in internal/delivery/delivery.go: a plan
 // that ships account material must never fall back to the Duolingo CDK copy,
 // and a link plan must carry its own product wording.
-const deliveryTemplates: Readonly<Record<string, 'delivery-elevenlabs' | 'delivery-gemini-plus' | 'delivery-account' | 'delivery-devin' | 'delivery-gmail'>> = {
+const deliveryTemplates: Readonly<Record<string, 'delivery-elevenlabs' | 'delivery-gemini-plus' | 'delivery-account' | 'delivery-invite' | 'delivery-devin' | 'delivery-gmail'>> = {
   'elevenlabs-creator-3m': 'delivery-elevenlabs',
   'gemini-plus-6m': 'delivery-gemini-plus',
   'muse-account': 'delivery-account',
+  'muse-1b': 'delivery-account',
+  'muse-2b': 'delivery-account',
+  'muse-31b': 'delivery-account',
+  'muse-invite-assist': 'delivery-invite',
   'notion-business-3m': 'delivery-account',
   'chatgpt-plus-1m': 'delivery-account',
   'adobe-creative-cloud-1m': 'delivery-account',

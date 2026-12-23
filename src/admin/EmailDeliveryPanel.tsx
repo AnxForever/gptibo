@@ -9,12 +9,14 @@ import type { ServerOrder } from '@/lib/use-store'
 import { emailProduct, type AdminDelivery } from '../../shared/email-products'
 import '@/styles/membership-products.css'
 import { DeliverySupplierOrderPanel } from './DeliverySupplierOrderPanel'
+import { MuseSupplierOrderPanel } from './MuseSupplierOrderPanel'
 
 export function EmailDeliveryPanel({ order, onSaved }: { order: ServerOrder; onSaved: () => void }) {
   const endpoint = `/api/admin/orders/${order.id}/delivery`
   const { data, error, loading } = useResource<{ delivery: AdminDelivery; recipient: string; orderVersion: number }>(endpoint, order.version)
   if (!data) return <Feedback error={error} loading={loading} data={data} shape="compact" />
-  return <>{data.delivery.automatic && <DeliverySupplierOrderPanel order={order} onSaved={onSaved} />}<DeliveryForm key={data.delivery.version + ':' + data.orderVersion} order={order} onSaved={onSaved} data={data} /></>
+  const muse = order.plan === 'muse-1b' || order.plan === 'muse-2b' || order.plan === 'muse-31b'
+  return <>{data.delivery.automatic && (muse ? <MuseSupplierOrderPanel order={order} onSaved={onSaved} /> : <DeliverySupplierOrderPanel order={order} onSaved={onSaved} />)}<DeliveryForm key={data.delivery.version + ':' + data.orderVersion} order={order} onSaved={onSaved} data={data} /></>
 }
 
 function DeliveryForm({ order, onSaved, data }: { order: ServerOrder; onSaved: () => void; data: { delivery: AdminDelivery; recipient: string; orderVersion: number } }) {

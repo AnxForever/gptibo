@@ -423,6 +423,11 @@ body:has(.catalog) #main-content { min-height:calc(100svh - 290px); }
 .plan-options.single-plan { grid-template-columns:1fr; }
 .single-plan .plan-option p { white-space:normal; }
 .plan-options.subscription-plans { grid-template-columns:1fr; gap:10px; }
+.muse-tabs { display:flex; gap:8px; margin:18px 0 6px; }
+.muse-tabs button { flex:1; min-height:42px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--muted-foreground); font:inherit; font-size:13px; cursor:pointer; }
+.muse-tabs button:hover { border-color:var(--accent); color:var(--foreground); }
+.muse-tabs button.is-selected { border-color:var(--accent); background:var(--accent); color:var(--accent-foreground); }
+.muse-tabs button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .subscription-plans .plan-option { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; column-gap:16px; row-gap:6px; padding:17px 18px; }
 .subscription-plans .plan-option-top { grid-column:1; min-width:0; }
 .subscription-plans .plan-option p { grid-column:1; margin:0 0 0 25px; white-space:normal; min-height:0; font-size:11px; }

@@ -45,6 +45,13 @@ func (s *Service) View(ctx context.Context, kind, id string) (map[string]any, er
 		v["goodsId"] = p.Goods
 		v["goodsName"] = p.GoodsName
 		v["maxCostCents"] = p.Ceiling
+	} else if kind == "muse_supplier" {
+		v["productId"] = p.Product
+		v["maxVnd"] = p.Ceiling
+		v["actualVnd"] = p.VND
+		v["vndPerUsd"] = p.VNDPerUSD
+		v["cnyPerUsd"] = p.FX
+		v["recentOrders"] = s.museRecentOrders(ctx, p)
 	} else {
 		v["actualUsdCents"] = p.USD
 		v["actualUsdMicros"] = p.USDMicros
@@ -54,11 +61,12 @@ func (s *Service) View(ctx context.Context, kind, id string) (map[string]any, er
 }
 
 type AdminInput struct {
-	Action       string `json:"action"`
-	Confirmed    bool   `json:"confirmed"`
-	Note         string `json:"note"`
-	OrderVersion *int64 `json:"orderVersion"`
-	Updated      *int64 `json:"updatedAt"`
+	Action        string `json:"action"`
+	Confirmed     bool   `json:"confirmed"`
+	Note          string `json:"note"`
+	SupplierOrder string `json:"supplierOrder"`
+	OrderVersion  *int64 `json:"orderVersion"`
+	Updated       *int64 `json:"updatedAt"`
 }
 
 func (s *Service) Act(ctx context.Context, kind, id, token string, in AdminInput) error {
@@ -83,6 +91,35 @@ func (s *Service) Act(ctx context.Context, kind, id, token string, in AdminInput
 			return orders.Conflict()
 		}
 		return s.Fulfill(ctx, id)
+	}
+	if kind == "muse_supplier" && in.Action == "attach-order" {
+		if !in.Confirmed || in.OrderVersion == nil || in.Updated == nil || utf8.RuneCountInString(strings.TrimSpace(in.Note)) < 6 || utf8.RuneCountInString(in.Note) > 500 {
+			return fault.New(409, "请核对供应商单号并填写核查说明。")
+		}
+		tx, e := s.Store.DB.Begin(ctx)
+		if e != nil {
+			return e
+		}
+		defer tx.Rollback(ctx)
+		actor, e := s.Auth.Require(ctx, tx, "admin", token)
+		if e != nil {
+			return e
+		}
+		o, e := orders.Get(ctx, tx, id, nil, true)
+		if e != nil {
+			return e
+		}
+		p, e := find(ctx, tx, kind, id)
+		if e != nil {
+			return e
+		}
+		if s.kindOf(o) != kind || o.Version != *in.OrderVersion || p.Updated != *in.Updated {
+			return orders.Conflict()
+		}
+		if e = s.attachMuseOrder(ctx, tx, p, strings.TrimSpace(in.SupplierOrder), strings.TrimSpace(in.Note), "admin:"+actor.Subject); e != nil {
+			return e
+		}
+		return tx.Commit(ctx)
 	}
 	if in.Action != "confirm-not-purchased" && !(kind == "delivery_supplier" && in.Action == "retry-rejected-receipt") {
 		return fault.New(400, "采购操作无效。")
@@ -127,7 +164,7 @@ func (s *Service) Act(ctx context.Context, kind, id, token string, in AdminInput
 		action = "delivery_supplier-receipt-recovered"
 		note = "核实原请求被拒绝且未采购，修正编号恢复原订单：" + strings.TrimSpace(in.Note)
 	} else {
-		if (p.State != "creating" && p.State != "unknown") || p.Cards != nil || p.Value != nil || (kind == "delivery_supplier" && p.Supplier != nil) {
+		if (p.State != "creating" && p.State != "unknown") || p.Cards != nil || p.Value != nil || ((kind == "delivery_supplier" || kind == "muse_supplier") && p.Supplier != nil) {
 			return orders.Conflict()
 		}
 		_, e = tx.Exec(ctx, `UPDATE `+table(kind)+` SET state='rejected',lease_token=$1,updated_at=$2 WHERE order_id=$3`, security.ID(), time.Now().UnixMilli(), id)

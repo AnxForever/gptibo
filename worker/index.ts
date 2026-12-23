@@ -1,6 +1,7 @@
 import { telegramWebhook, retryTelegramInvitations } from './telegram.ts'
 import { reconcileXGift } from './xgift/service.ts'
 import { reconcileDeliverySupplier } from './delivery_supplier/service.ts'
+import { reconcileMuseSupplier } from './muse_supplier/service.ts'
 import type { Env } from './platform.ts'
 import { commerce } from './commerce.ts'
 import { paymentNotification, reconcilePayments } from './payments/service.ts'
@@ -33,7 +34,7 @@ export default {
       await Promise.all([reconcilePayments(env), reconcileRecharge(env), retryPayoutNotifications(env), reconcileInvoicePayments(env)])
       await reconcileRechargeRefunds(env)
     }
-    await Promise.all([sendDueRechargeReminders(env), reconcileGmail(env), reconcileDeliverySupplier(env), reconcileCanboso(env), reconcileInventory(env), reconcileXGift(env)])
+    await Promise.all([sendDueRechargeReminders(env), reconcileGmail(env), reconcileDeliverySupplier(env), reconcileMuseSupplier(env), reconcileCanboso(env), reconcileInventory(env), reconcileXGift(env)])
   },
   async fetch(request: Request, env: Env): Promise<Response> {
     try {

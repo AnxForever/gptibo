@@ -44,7 +44,3 @@ ON CONFLICT (id) DO UPDATE SET
 INSERT INTO accounting_costs(plan,cost_cents) VALUES
   ('muse-boost-1b',30),('muse-boost-5b',147),('muse-boost-10b',294),('muse-boost-30b',764)
 ON CONFLICT (plan) DO UPDATE SET cost_cents=EXCLUDED.cost_cents;
-
-INSERT INTO partner_default_prices(plan,cost_cents) VALUES
-  ('muse-boost-1b',30),('muse-boost-5b',147),('muse-boost-10b',294),('muse-boost-30b',764)
-ON CONFLICT (plan) DO UPDATE SET cost_cents=EXCLUDED.cost_cents;

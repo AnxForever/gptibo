@@ -38,6 +38,7 @@ echo "== pushing services/storefront and dist to $HOST:$DIR"
 tar czf - \
   --exclude='.secrets' \
   --exclude='.env' \
+  --exclude='.env.integrations' \
   --exclude='storefront.exe' \
   services/storefront dist \
   | ssh "$HOST" "mkdir -p '$DIR' && tar xzf - -C '$DIR'"

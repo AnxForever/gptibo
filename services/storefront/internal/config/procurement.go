@@ -89,7 +89,22 @@ func LoadProcurement() (*procurement.Service, error) {
 		if e != nil {
 			return nil, e
 		}
-		s.MuseSupplier, e = procurement.NewMuseSupplier(base, key, products)
+		provider := strings.TrimSpace(os.Getenv("MUSE_SUPPLIER_PROVIDER"))
+		if provider == "" {
+			provider = "legacy"
+		}
+		switch provider {
+		case "legacy":
+			s.MuseSupplier, e = procurement.NewMuseSupplier(base, key, products)
+		case "pakai":
+			vndPerUSD, parseErr := strconv.ParseFloat(strings.TrimSpace(os.Getenv("MUSE_SUPPLIER_VND_PER_USD")), 64)
+			if parseErr != nil || !(vndPerUSD > 0 && vndPerUSD <= 100000000) {
+				return nil, errors.New("invalid MUSE_SUPPLIER_VND_PER_USD")
+			}
+			s.MuseSupplier, e = procurement.NewPakaiMuseSupplier(base, key, products, int64(vndPerUSD))
+		default:
+			return nil, errors.New("invalid MUSE_SUPPLIER_PROVIDER")
+		}
 		if e != nil {
 			return nil, e
 		}

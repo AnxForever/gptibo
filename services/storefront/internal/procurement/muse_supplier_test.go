@@ -111,6 +111,61 @@ func TestMuseSupplierRejectsUnsafeConfigurationAndChangedGoods(t *testing.T) {
 	}
 }
 
+func TestPakaiMuseSupplierAdaptsRatesBalanceOrdersAndDelivery(t *testing.T) {
+	var createPayload map[string]any
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer fixture-key" {
+			t.Fatal("missing Pakai bearer key")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/rates":
+			_, _ = io.WriteString(w, `{"ok":true,"data":{"idrPerUsd":20000,"museAccounts":{"MUSE_ACCOUNT_1B":{"priceIdr":6000,"stock":10}}}}`)
+		case "/api/v1/account/balance":
+			_, _ = io.WriteString(w, `{"ok":true,"data":{"availableRp":100000}}`)
+		case "/api/v1/muse-accounts/buy":
+			_ = json.NewDecoder(r.Body).Decode(&createPayload)
+			account := map[string]string{"email": "buyer@example.test", "pass" + "word": "otp", "webmailUrl": "https://mail.example.test/inbox"}
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "data": map[string]any{"order": map[string]any{"invoiceCode": "WEB-1", "sku": "MUSE_ACCOUNT_1B", "productName": "Muse AI 1B", "quantity": 1, "totalIdr": 6000, "status": "DELIVERED", "accounts": []any{account}, "deliveryContent": "fixture-delivery"}}})
+		case "/api/v1/orders/WEB-1":
+			_, _ = io.WriteString(w, `{"ok":true,"data":{"order":{"invoiceCode":"WEB-1","sku":"MUSE_ACCOUNT_1B","quantity":1,"totalIdr":6000,"status":"DELIVERED","accounts":[{"email":"buyer@example.test","webmailUrl":"https://mail.example.test/inbox"}],"deliveryContent":"fixture-delivery"}}}`)
+		case "/api/v1/orders":
+			_, _ = io.WriteString(w, `{"ok":true,"data":{"orders":[{"invoiceCode":"WEB-1","sku":"MUSE_ACCOUNT_1B","quantity":1,"totalIdr":6000,"status":"DELIVERED","accounts":[{"email":"buyer@example.test"}],"deliveryContent":"fixture-delivery"}]}}`)
+		default:
+			t.Fatal("unexpected Pakai path", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+	client, err := NewPakaiMuseSupplier(server.URL+"/api/v1", "fixture-key", map[string]string{"muse-1b": "MUSE_ACCOUNT_1B"}, 26000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.HTTP = server.Client()
+	catalog, err := client.Products(context.Background())
+	if err != nil || len(catalog.Products) != 1 || catalog.Products[0].Price != 7800 {
+		t.Fatal("Pakai catalog conversion failed", err, catalog)
+	}
+	balance, err := client.Balance(context.Background())
+	if err != nil || balance != 130000 {
+		t.Fatal("Pakai balance conversion failed", err, balance)
+	}
+	created, err := client.Create(context.Background(), "MUSE_ACCOUNT_1B", 1)
+	if err != nil || created.OrderID != "WEB-1" || created.TotalPrice != 7800 || created.Status != "completed" || len(created.Items) != 1 || created.Items[0] != "fixture-delivery" {
+		t.Fatal("Pakai create adaptation failed", err, created)
+	}
+	if createPayload["productSku"] != "MUSE_ACCOUNT_1B" || createPayload["quantity"] != float64(1) || !strings.HasPrefix(createPayload["idempotencyKey"].(string), "pakai-") {
+		t.Fatal("Pakai create payload changed", createPayload)
+	}
+	detail, err := client.Order(context.Background(), "WEB-1")
+	if err != nil || detail.Items[0] != "fixture-delivery" {
+		t.Fatal("Pakai order detail failed", err, detail)
+	}
+	recent, err := client.RecentOrders(context.Background(), 20)
+	if err != nil || len(recent) != 1 || recent[0].OrderID != "WEB-1" {
+		t.Fatal("Pakai history failed", err, recent)
+	}
+}
+
 func TestMuseSupplierErrorResponsesDoNotExposeUpstreamBody(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)

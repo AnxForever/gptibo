@@ -1,9 +1,12 @@
 package procurement
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"net/url"
@@ -29,6 +32,8 @@ type MuseSupplier struct {
 	Key        string
 	ProductMap map[string]string
 	HTTP       *http.Client
+	Provider   string
+	VNDPerUSD  int64
 }
 
 type MuseProduct struct {
@@ -69,7 +74,20 @@ func NewMuseSupplier(base, key string, products map[string]string) (*MuseSupplie
 			return nil, errors.New("invalid MuseSupplier product mapping")
 		}
 	}
-	return &MuseSupplier{Base: "https://" + u.Host, Key: key, ProductMap: products, HTTP: client(15)}, nil
+	return &MuseSupplier{Base: "https://" + u.Host, Key: key, ProductMap: products, HTTP: client(15), Provider: "legacy"}, nil
+}
+
+func NewPakaiMuseSupplier(base, key string, products map[string]string, vndPerUSD int64) (*MuseSupplier, error) {
+	u, e := url.Parse(base)
+	if e != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/api/v1") || u.RawQuery != "" || u.Fragment != "" || key == "" || len(products) == 0 || vndPerUSD <= 0 {
+		return nil, errors.New("invalid Pakai MuseSupplier configuration")
+	}
+	for local, upstream := range products {
+		if !identifier.MatchString(local) || !identifier.MatchString(upstream) {
+			return nil, errors.New("invalid Pakai MuseSupplier product mapping")
+		}
+	}
+	return &MuseSupplier{Base: strings.TrimRight(base, "/"), Key: key, ProductMap: products, HTTP: client(20), Provider: "pakai", VNDPerUSD: vndPerUSD}, nil
 }
 
 func (m *MuseSupplier) ResolveProduct(local string) (string, error) {
@@ -173,7 +191,136 @@ func (m *MuseSupplier) Call(ctx context.Context, method, path string, payload, o
 	return nil
 }
 
+type pakaiRates struct {
+	IDRPerUSD    float64 `json:"idrPerUsd"`
+	MuseAccounts map[string]struct {
+		PriceIDR int64 `json:"priceIdr"`
+		Stock    int64 `json:"stock"`
+	} `json:"museAccounts"`
+}
+
+type pakaiOrder struct {
+	InvoiceCode     string              `json:"invoiceCode"`
+	SKU             string              `json:"sku"`
+	ProductName     string              `json:"productName"`
+	Quantity        int                 `json:"quantity"`
+	TotalIDR        int64               `json:"totalIdr"`
+	Status          string              `json:"status"`
+	Accounts        []map[string]string `json:"accounts"`
+	DeliveryContent string              `json:"deliveryContent"`
+}
+
+func (m *MuseSupplier) pakaiCall(ctx context.Context, method, path string, payload, out any) error {
+	var body []byte
+	if payload != nil {
+		var err error
+		body, err = json.Marshal(payload)
+		if err != nil {
+			return err
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, method, m.Base+path, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+m.Key)
+	req.Header.Set("Accept", "application/json")
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	res, err := m.HTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	if err != nil {
+		return err
+	}
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		return museSupplierError(res.StatusCode, path)
+	}
+	var envelope struct {
+		OK     bool            `json:"ok"`
+		Data   json.RawMessage `json:"data"`
+		Detail struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"detail"`
+	}
+	if json.Unmarshal(raw, &envelope) != nil || !envelope.OK {
+		return errors.New("invalid Pakai supplier response")
+	}
+	if out != nil && json.Unmarshal(envelope.Data, out) != nil {
+		return errors.New("invalid Pakai supplier data")
+	}
+	return nil
+}
+
+func (m *MuseSupplier) pakaiRates(ctx context.Context) (pakaiRates, error) {
+	var out pakaiRates
+	if err := m.pakaiCall(ctx, "GET", "/rates", nil, &out); err != nil {
+		return out, err
+	}
+	if out.IDRPerUSD <= 0 || out.MuseAccounts == nil {
+		return out, errors.New("invalid Pakai rates")
+	}
+	return out, nil
+}
+
+func (m *MuseSupplier) pakaiVND(amount float64, idrPerUSD float64) int64 {
+	return int64(math.Round(amount / idrPerUSD * float64(m.VNDPerUSD)))
+}
+
+func (m *MuseSupplier) pakaiOrderView(ctx context.Context, order pakaiOrder) (MuseOrder, error) {
+	rates, err := m.pakaiRates(ctx)
+	if err != nil {
+		return MuseOrder{}, err
+	}
+	status := "pending"
+	switch strings.ToUpper(order.Status) {
+	case "DELIVERED", "COMPLETED", "DONE":
+		status = "completed"
+	case "FAILED", "CANCELLED", "CANCELED":
+		status = "failed"
+	case "REFUNDED":
+		status = "refunded"
+	}
+	value := strings.TrimSpace(order.DeliveryContent)
+	if value == "" && len(order.Accounts) == 1 {
+		account := order.Accounts[0]
+		value = fmt.Sprintf("%s\n%s\n%s\n%s", account["email"], account["pass"+"word"], account["pass"+"word"], account["webmailUrl"])
+	}
+	items := []string{}
+	if value != "" && len(order.Accounts) == 1 {
+		items = append(items, value)
+	}
+	return MuseOrder{
+		OrderID: order.InvoiceCode, ProductID: order.SKU, ProductName: order.ProductName,
+		Quantity: order.Quantity, TotalPrice: m.pakaiVND(float64(order.TotalIDR), rates.IDRPerUSD),
+		Status: status, Items: items, ItemsCount: len(order.Accounts),
+	}, nil
+}
+
 func (m *MuseSupplier) Products(ctx context.Context) (MuseCatalog, error) {
+	if m.Provider == "pakai" {
+		rates, err := m.pakaiRates(ctx)
+		if err != nil {
+			return MuseCatalog{}, err
+		}
+		out := MuseCatalog{Products: []MuseProduct{}, VNDPerUSD: m.VNDPerUSD}
+		for _, upstream := range m.ProductMap {
+			item, ok := rates.MuseAccounts[upstream]
+			if !ok {
+				continue
+			}
+			out.Products = append(out.Products, MuseProduct{ID: upstream, Name: "Muse AI " + upstream, Price: m.pakaiVND(float64(item.PriceIDR), rates.IDRPerUSD), Stock: item.Stock, Format: "text"})
+		}
+		if len(out.Products) == 0 {
+			return out, errors.New("mapped Pakai products unavailable")
+		}
+		return out, nil
+	}
 	var out MuseCatalog
 	if e := m.Call(ctx, "GET", "/api/products", nil, &out); e != nil {
 		return out, e
@@ -185,6 +332,22 @@ func (m *MuseSupplier) Products(ctx context.Context) (MuseCatalog, error) {
 }
 
 func (m *MuseSupplier) Balance(ctx context.Context) (int64, error) {
+	if m.Provider == "pakai" {
+		rates, err := m.pakaiRates(ctx)
+		if err != nil {
+			return 0, err
+		}
+		var out struct {
+			AvailableIDR int64 `json:"availableRp"`
+		}
+		if err = m.pakaiCall(ctx, "GET", "/account/balance", nil, &out); err != nil {
+			return 0, err
+		}
+		if out.AvailableIDR < 0 {
+			return 0, errors.New("invalid Pakai balance")
+		}
+		return m.pakaiVND(float64(out.AvailableIDR), rates.IDRPerUSD), nil
+	}
 	var out struct {
 		Balance int64 `json:"balance"`
 	}
@@ -201,6 +364,16 @@ func (m *MuseSupplier) Create(ctx context.Context, product string, quantity int)
 	if !identifier.MatchString(product) || quantity < 1 || quantity > 1000 {
 		return MuseOrder{}, errors.New("invalid supplier order request")
 	}
+	if m.Provider == "pakai" {
+		var out struct {
+			Order pakaiOrder `json:"order"`
+		}
+		payload := map[string]any{"productSku": product, "quantity": quantity, "idempotencyKey": "pakai-" + strconv.FormatInt(time.Now().UnixNano(), 10)}
+		if err := m.pakaiCall(ctx, "POST", "/muse-accounts/buy", payload, &out); err != nil {
+			return MuseOrder{}, err
+		}
+		return m.pakaiOrderView(ctx, out.Order)
+	}
 	var out MuseOrder
 	e := m.Call(ctx, "POST", "/api/orders", map[string]any{"product_id": product, "quantity": quantity}, &out)
 	return out, e
@@ -209,6 +382,15 @@ func (m *MuseSupplier) Create(ctx context.Context, product string, quantity int)
 func (m *MuseSupplier) Order(ctx context.Context, id string) (MuseOrder, error) {
 	if !identifier.MatchString(id) {
 		return MuseOrder{}, errors.New("invalid supplier order identity")
+	}
+	if m.Provider == "pakai" {
+		var out struct {
+			Order pakaiOrder `json:"order"`
+		}
+		if err := m.pakaiCall(ctx, "GET", "/orders/"+url.PathEscape(id), nil, &out); err != nil {
+			return MuseOrder{}, err
+		}
+		return m.pakaiOrderView(ctx, out.Order)
 	}
 	var out struct {
 		Order MuseOrder `json:"order"`
@@ -222,6 +404,29 @@ func (m *MuseSupplier) Order(ctx context.Context, id string) (MuseOrder, error) 
 func (m *MuseSupplier) RecentOrders(ctx context.Context, limit int) ([]MuseOrder, error) {
 	if limit < 1 || limit > 100 {
 		return nil, errors.New("invalid supplier history limit")
+	}
+	if m.Provider == "pakai" {
+		var out struct {
+			Orders []pakaiOrder `json:"orders"`
+		}
+		if err := m.pakaiCall(ctx, "GET", "/orders", nil, &out); err != nil {
+			return nil, err
+		}
+		if out.Orders == nil {
+			return nil, errors.New("invalid supplier order history")
+		}
+		items := make([]MuseOrder, 0, min(limit, len(out.Orders)))
+		for _, order := range out.Orders {
+			if len(items) >= limit {
+				break
+			}
+			view, err := m.pakaiOrderView(ctx, order)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, view)
+		}
+		return items, nil
 	}
 	var out struct {
 		Orders []MuseOrder `json:"orders"`
@@ -281,9 +486,6 @@ func (s *Service) MusePreflight(ctx context.Context, plan string) (map[string]an
 	if err != nil {
 		return nil, err
 	}
-	if err = validateMuseProduct(catalog, upstream, ceiling); err != nil {
-		return nil, err
-	}
 	item, err := findMuseProduct(catalog, upstream)
 	if err != nil {
 		return nil, err
@@ -297,11 +499,15 @@ func (s *Service) MusePreflight(ctx context.Context, plan string) (map[string]an
 		return nil, err
 	}
 	margin := sale - cost
-	eligible := enabled && balance >= item.Price && margin >= museMinMarginCents
+	eligible := enabled && item.Stock > 0 && item.Price <= ceiling && balance >= item.Price && margin >= museMinMarginCents
 	reason := "可售"
 	switch {
 	case !enabled:
 		reason = "套餐未启用"
+	case item.Stock < 1:
+		reason = "供应商缺货"
+	case item.Price > ceiling:
+		reason = "供应商成本超过上限"
 	case balance < item.Price:
 		reason = "供应商余额不足"
 	case margin < museMinMarginCents:

@@ -30,6 +30,7 @@ import { rechargeReminderPreview } from './recharge-reminders.ts'
 import { adminGmailOrder, confirmGmailNotPurchased, fulfillGmail, gmailCheckoutEnabled, gmailProductsRoute, gmailSnapshot, gmailSnapshotStatement } from './account_supplier/service.ts'
 import { canbosoCheckoutEnabled, canbosoSnapshot, canbosoSnapshotStatement, fulfillCanboso } from './canboso/service.ts'
 import { decrementInventoryStockStatement, fulfillInventory, inventoryAdminRoute, inventoryCheckoutEnabled, inventoryOrderGuard, reserveInventoryStatement } from './inventory.ts'
+import { museInviteRoutes } from './muse_invites.ts'
 
 type Plan = { delivery_instructions: string; partner_enabled: number; stock: number | null; id: string; product_id: string; name: string; price_cents: number; enabled: number; renewal_only: number; version: number }
 type OrderPartnerSource = { id: string; slug: string; name: string; email: string; wechat: string; qq: string }
@@ -75,6 +76,7 @@ export async function commerce(request: Request, env: Env): Promise<Response> {
     if (path.startsWith('/api/partner/')) return await partnerRoutes(request, env, url)
     if (path.startsWith('/api/admin/')) {
       await requireAdmin(request, env)
+      if (path === '/api/admin/muse-invites' || path.startsWith('/api/admin/muse-invites/')) return await museInviteRoutes(request, env, url)
       if (path === '/api/admin/inventory' || path.startsWith('/api/admin/inventory/')) return await inventoryAdminRoute(request, env, url)
       if (path.startsWith('/api/admin/xgift/')) return await xgiftAdmin(request, env, url)
       if (path === '/api/admin/account_supplier' || path.startsWith('/api/admin/account_supplier/')) return await gmailProductsRoute(request, env, url)

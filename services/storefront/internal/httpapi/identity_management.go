@@ -538,6 +538,7 @@ func register(r *gin.Engine, s *store.Store, opts Options) {
 		}
 		registerProcurement(admin, opts.Procurement, token)
 		registerInventory(admin, opts.Procurement, token)
+		registerMuseInvites(admin, s)
 	}
 	if opts.XGift != nil {
 		previousPlan, previousSnapshot := orderService.LivePlan, orderService.LiveSnapshot

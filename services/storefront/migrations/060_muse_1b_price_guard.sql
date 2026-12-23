@@ -2,7 +2,7 @@
 -- below the CNY 0.50 retail price; runtime quote checks enforce a 10c margin.
 UPDATE catalog_plans
 SET price_cents=50,
-    default_cost_cents=30,
+    default_cost_cents=40,
     enabled=true,
     supplier='muse_supplier',
     supplier_product='muse-1b',
@@ -15,7 +15,3 @@ WHERE id='muse-1b';
 
 INSERT INTO accounting_costs(plan,cost_cents) VALUES ('muse-1b',30)
 ON CONFLICT(plan) DO UPDATE SET cost_cents=EXCLUDED.cost_cents;
-
-INSERT INTO partner_default_prices(plan,cost_cents) VALUES ('muse-1b',40)
-ON CONFLICT(plan) DO UPDATE SET cost_cents=EXCLUDED.cost_cents;
-UPDATE partner_default_price_settings SET version=version+1,updated_at=unixepoch()*1000 WHERE id=1;

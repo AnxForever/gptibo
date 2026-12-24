@@ -102,6 +102,12 @@ func LoadProcurement() (*procurement.Service, error) {
 				return nil, errors.New("invalid MUSE_SUPPLIER_VND_PER_USD")
 			}
 			s.MuseSupplier, e = procurement.NewPakaiMuseSupplier(base, key, products, int64(vndPerUSD))
+		case "tunvnmmo":
+			vndPerUSD, parseErr := strconv.ParseFloat(strings.TrimSpace(os.Getenv("MUSE_SUPPLIER_VND_PER_USD")), 64)
+			if parseErr != nil || !(vndPerUSD > 0 && vndPerUSD <= 100000000) {
+				return nil, errors.New("invalid MUSE_SUPPLIER_VND_PER_USD")
+			}
+			s.MuseSupplier, e = procurement.NewTunvnmmoMuseSupplier(base, key, int64(vndPerUSD))
 		default:
 			return nil, errors.New("invalid MUSE_SUPPLIER_PROVIDER")
 		}

@@ -34,7 +34,7 @@ export class MuseOrderNotFound extends ApiError { constructor() { super('供应�
 export function configuration(env: Env) {
   let url: URL
   try { url = new URL(env.MUSE_SUPPLIER_API_BASE ?? '') } catch { throw new ApiError('Muse 供应商地址未配置。', 503) }
-  const provider = env.MUSE_SUPPLIER_PROVIDER === 'pakai' ? 'pakai' : 'legacy'
+  const provider = env.MUSE_SUPPLIER_PROVIDER === 'pakai' ? 'pakai' : env.MUSE_SUPPLIER_PROVIDER === 'tunvnmmo' ? 'tunvnmmo' : 'legacy'
   if (url.protocol !== 'https:' || url.username || url.href.includes('@') || (provider === 'pakai' ? url.pathname !== '/api/v1' : url.pathname !== '' && url.pathname !== '/') || url.search || url.hash) throw new ApiError('Muse 供应商地址无效。', 503)
   if (!env.MUSE_SUPPLIER_API_KEY) throw new ApiError('Muse 供应商密钥未配置。', 503)
   let products: Record<string, string>
@@ -42,7 +42,7 @@ export function configuration(env: Env) {
   if (!products || typeof products !== 'object' || Array.isArray(products) || Object.keys(products).length === 0) throw new ApiError('Muse 供应商商品映射为空。', 503)
   for (const [local, upstream] of Object.entries(products)) if (!identifier.test(local) || typeof upstream !== 'string' || !identifier.test(upstream)) throw new ApiError('Muse 供应商商品映射无效。', 503)
   const vndPerUsd = Number(env.MUSE_SUPPLIER_VND_PER_USD)
-  if (provider === 'pakai' && (!Number.isSafeInteger(vndPerUsd) || vndPerUsd <= 0)) throw new ApiError('Muse 供应商记账汇率未配置。', 503)
+  if ((provider === 'pakai' || provider === 'tunvnmmo') && (!Number.isSafeInteger(vndPerUsd) || vndPerUsd <= 0)) throw new ApiError('Muse 供应商记账汇率未配置。', 503)
   if (provider === 'pakai') {
     for (let quantityB = 1; quantityB <= 30; quantityB++) {
       const local = `muse-boost-${quantityB}b`
@@ -52,7 +52,13 @@ export function configuration(env: Env) {
   return { base: provider === 'pakai' ? url.origin + '/api/v1' : url.origin, products, provider, vndPerUsd }
 }
 export function resolveProduct(env: Env, local: string) {
-  const product = configuration(env).products[local]
+  const config = configuration(env)
+  if (config.provider === 'tunvnmmo') {
+    const quantityB = boostQuantityFromPlan(local)
+    if (quantityB === null) throw new ApiError('Muse 供应商商品映射缺失。', 503)
+    return `BOOST_${quantityB}B`
+  }
+  const product = config.products[local]
   if (!product) throw new ApiError('Muse 供应商商品映射缺失。', 503)
   return product
 }
@@ -137,6 +143,48 @@ async function pakaiBoostView(env: Env, product: string, boost: PakaiBoost, rese
   const items = status === 'completed' ? [`Muse Token 代充完成\n邀请码：${boost.code}\n数量：${quantity}B\n任务号：${id}\n请登录 Muse 查看账户余额。`] : []
   return { order_id: id, product_id: product, product_name: 'Muse Token Boost', quantity, total_price: pakaiVnd(env, amount, rates.idrPerUsd), status, items, items_count: items.length }
 }
+type TunvnmmoBuffLine = { batch_id?: string; invite_code: string; quantity_b: number; sell_price_vnd: number; currency?: string; status: string; order_code?: string; completed_at?: string }
+type TunvnmmoBuffBatch = { batch_id: string; sell_price_vnd?: number; orders: TunvnmmoBuffLine[]; is_done?: boolean }
+async function tunvnmmoCall<T>(env: Env, method: 'GET' | 'POST', path: string, payload?: unknown): Promise<T> {
+  const { base } = configuration(env)
+  let valid = false
+  if (method === 'GET' && path === '/api/balance') valid = true
+  else if (method === 'POST' && path === '/api/buff/order') valid = true
+  else if (method === 'GET' && path.startsWith('/api/buff/status?batch_id=')) valid = true
+  else if (method === 'GET' && (path === '/api/buff/orders' || path.startsWith('/api/buff/orders?limit='))) valid = true
+  if (!valid) throw new ApiError('Muse 供应商接口无效。', 502)
+  try {
+    const response = await fetch(base + path, {
+      method, redirect: 'manual', signal: AbortSignal.timeout(20000),
+      headers: { 'X-API-Key': env.MUSE_SUPPLIER_API_KEY!, Accept: 'application/json', ...(payload === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+    })
+    if (response.status >= 300 && response.status < 400) throw new Error('Redirect refused')
+    const data = JSON.parse(await boundedResponseText(response)) as { success?: boolean; error?: string }
+    if (!response.ok || data?.success !== true) {
+      if (response.status === 401 || response.status === 403) throw new ApiError('Muse 供应商凭据已被拒绝。', 503)
+      throw new ApiError('Muse 供应商结果暂未确认。', 503)
+    }
+    return data as T
+  } catch (error) {
+    if (error instanceof ApiError) throw error
+    throw new ApiError('Muse 供应商结果暂未确认。', 503)
+  }
+}
+function tunvnmmoStatus(status: string) {
+  const lower = status.toLowerCase()
+  if (['done', 'completed', 'success'].includes(lower)) return 'completed'
+  if (['failed', 'cancelled', 'canceled'].includes(lower)) return 'failed'
+  if (lower === 'refunded') return 'refunded'
+  return 'pending'
+}
+function tunvnmmoOrderView(product: string, batchId: string, line: TunvnmmoBuffLine): SupplierOrder {
+  const quantity = boostQuantity(product)
+  if (!line || line.quantity_b !== quantity || !identifier.test(batchId)) throw new ApiError('Muse 代充任务响应异常。', 502)
+  const status = tunvnmmoStatus(line.status)
+  const items = status === 'completed' ? [`Muse Token 代充完成\n邀请码：${line.invite_code}\n数量：${quantity}B\n任务号：${batchId}\n请登录 Muse 查看账户余额。`] : []
+  return { order_id: batchId, product_id: product, product_name: 'Muse Token Boost', quantity, total_price: line.sell_price_vnd, status, items, items_count: items.length }
+}
 function responseError(status: number, path: string) {
   if (status === 401) return new ApiError('Muse 供应商凭据已被拒绝。', 503)
   if (status === 402) return new MuseInsufficientBalance()
@@ -174,6 +222,13 @@ export async function call<T>(env: Env, method: 'GET' | 'POST', path: string, pa
 }
 export async function products(env: Env) {
   const config = configuration(env)
+  if (config.provider === 'tunvnmmo') {
+    const out: Product[] = []
+    for (let quantityB = 1; quantityB <= 30; quantityB++) {
+      out.push({ id: `BOOST_${quantityB}B`, name: 'Muse Token Boost', price: quantityB === 30 ? 22500 : 990 * quantityB, stock: 1000000, format: 'text' })
+    }
+    return { products: out, usdt_rate: config.vndPerUsd }
+  }
   if (config.provider === 'pakai') {
     const rates = await pakaiRates(env), out: Product[] = []
     for (const upstream of Object.values(config.products)) {
@@ -193,6 +248,11 @@ export async function products(env: Env) {
   return data
 }
 export async function balance(env: Env) {
+  if (configuration(env).provider === 'tunvnmmo') {
+    const data = await tunvnmmoCall<{ balance_vnd: number; balance_usdt: number; usdt_vnd: number }>(env, 'GET', '/api/balance')
+    if (!Number.isSafeInteger(data.balance_vnd) || data.balance_vnd < 0 || !Number.isFinite(data.balance_usdt) || data.balance_usdt < 0 || !Number.isFinite(data.usdt_vnd) || data.usdt_vnd <= 0) throw new ApiError('Muse 供应商余额异常。', 502)
+    return data.balance_vnd + Math.round(data.balance_usdt * data.usdt_vnd)
+  }
   if (configuration(env).provider === 'pakai') {
     const rates = await pakaiRates(env)
     const data = await pakaiCall<{ availableRp: number }>(env, 'GET', '/account/balance')
@@ -217,12 +277,25 @@ export async function create(env: Env, product: string, quantity: number) {
   return call<SupplierOrder>(env, 'POST', '/api/orders', { product_id: product, quantity })
 }
 export async function createBoost(env: Env, product: string, quantity: number, code: string, idempotencyKey: string) {
-  if (configuration(env).provider !== 'pakai' || boostQuantity(product) !== quantity || !/^[A-Za-z0-9]{6}$/.test(code) || idempotencyKey.length < 8 || idempotencyKey.length > 128) throw new ApiError('Muse 代充请求无效。', 502)
+  const config = configuration(env)
+  if (boostQuantity(product) !== quantity || !/^[A-Za-z0-9]{6}$/.test(code) || idempotencyKey.length < 8 || idempotencyKey.length > 128) throw new ApiError('Muse 代充请求无效。', 502)
+  if (config.provider === 'tunvnmmo') {
+    const data = await tunvnmmoCall<TunvnmmoBuffBatch>(env, 'POST', '/api/buff/order', { orders_text: `${code} ${quantity}`, currency: 'usdt' })
+    if (!identifier.test(data.batch_id) || !Array.isArray(data.orders) || data.orders.length !== 1) throw new ApiError('Muse 代充任务异常。', 502)
+    return tunvnmmoOrderView(product, data.batch_id, data.orders[0])
+  }
+  if (config.provider !== 'pakai') throw new ApiError('Muse 代充请求无效。', 502)
   const data = await pakaiCall<{ boost: PakaiBoost }>(env, 'POST', '/muse-tokens/boost', { code, quantityB: quantity, idempotencyKey })
   return pakaiBoostView(env, product, data.boost, data.boost.reservedRp)
 }
 export async function order(env: Env, id: string) {
   if (!identifier.test(id)) throw new ApiError('Muse 供应商单号无效。', 502)
+  if (configuration(env).provider === 'tunvnmmo') {
+    const data = await tunvnmmoCall<TunvnmmoBuffBatch>(env, 'GET', '/api/buff/status?batch_id=' + encodeURIComponent(id))
+    if (!Array.isArray(data.orders) || data.orders.length !== 1) throw new ApiError('Muse 代充任务异常。', 502)
+    const line = data.orders[0]
+    return tunvnmmoOrderView(`BOOST_${line.quantity_b}B`, id, line)
+  }
   if (configuration(env).provider === 'pakai') {
     const data = await pakaiCall<{ kind?: string; order?: PakaiOrder; boost?: PakaiBoost }>(env, 'GET', '/orders/' + encodeURIComponent(id))
     if (data.kind === 'MUSE_TOKEN' || data.boost) {
@@ -242,6 +315,11 @@ export async function order(env: Env, id: string) {
 }
 export async function recentOrders(env: Env, limit = 20) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new ApiError('Muse 供应商历史查询参数无效。', 502)
+  if (configuration(env).provider === 'tunvnmmo') {
+    const data = await tunvnmmoCall<{ orders?: TunvnmmoBuffLine[] }>(env, 'GET', `/api/buff/orders?limit=${limit}`)
+    if (!Array.isArray(data.orders)) throw new ApiError('Muse 供应商订单历史异常。', 502)
+    return data.orders.slice(0, limit).map(line => tunvnmmoOrderView(`BOOST_${line.quantity_b}B`, line.batch_id || '', line))
+  }
   if (configuration(env).provider === 'pakai') {
     const data = await pakaiCall<{ orders?: PakaiOrder[]; boosts?: PakaiBoost[] }>(env, 'GET', '/orders')
     if (!Array.isArray(data.orders) && !Array.isArray(data.boosts)) throw new ApiError('Muse 供应商订单历史异常。', 502)

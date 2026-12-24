@@ -216,6 +216,69 @@ func TestPakaiMuseSupplierBoostRatesCreateAndPoll(t *testing.T) {
 	}
 }
 
+func TestTunvnmmoMuseSupplierBoostCatalogBalanceCreateAndPoll(t *testing.T) {
+	var createPayload map[string]any
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-API-Key") != "fixture-key" {
+			t.Fatal("missing Tunvnmmo key")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/balance":
+			_, _ = io.WriteString(w, `{"success":true,"balance_vnd":0,"balance_usdt":3.1264,"usdt_vnd":25970}`)
+		case "/api/buff/order":
+			_ = json.NewDecoder(r.Body).Decode(&createPayload)
+			_, _ = io.WriteString(w, `{"success":true,"batch_id":"BUFF123","sell_price_vnd":990,"sell_price_usdt":0.0381,"currency":"usdt","orders":[{"invite_code":"ABC123","quantity_b":1,"sell_price_vnd":990,"status":"pending"}]}`)
+		case "/api/buff/status":
+			if r.URL.Query().Get("batch_id") != "BUFF123" {
+				t.Fatal("unexpected batch_id", r.URL.RawQuery)
+			}
+			_, _ = io.WriteString(w, `{"success":true,"batch_id":"BUFF123","orders":[{"invite_code":"ABC123","quantity_b":1,"sell_price_vnd":990,"status":"done"}],"is_done":true}`)
+		case "/api/buff/orders":
+			_, _ = io.WriteString(w, `{"success":true,"orders":[{"batch_id":"BUFF123","invite_code":"ABC123","quantity_b":1,"sell_price_vnd":990,"status":"done"}]}`)
+		default:
+			t.Fatal("unexpected Tunvnmmo path", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+	client, err := NewTunvnmmoMuseSupplier(server.URL, "fixture-key", 25970)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.HTTP = server.Client()
+	catalog, err := client.Products(context.Background())
+	if err != nil || len(catalog.Products) != 30 {
+		t.Fatal("Tunvnmmo catalog failed", err, catalog)
+	}
+	boost1b, err := findMuseProduct(catalog, "BOOST_1B")
+	if err != nil || boost1b.Price != 990 {
+		t.Fatal("Tunvnmmo 1B price wrong", err, boost1b)
+	}
+	boost30b, err := findMuseProduct(catalog, "BOOST_30B")
+	if err != nil || boost30b.Price != 22500 {
+		t.Fatal("Tunvnmmo 30B price wrong", err, boost30b)
+	}
+	balance, err := client.Balance(context.Background())
+	if err != nil || balance != 81193 {
+		t.Fatal("Tunvnmmo balance conversion wrong", err, balance)
+	}
+	created, err := client.CreateBoost(context.Background(), "BOOST_1B", 1, "ABC123", "pakai-boost-fixture")
+	if err != nil || created.OrderID != "BUFF123" || created.Status != "pending" || created.Quantity != 1 || created.TotalPrice != 990 {
+		t.Fatal("Tunvnmmo boost create failed", err, created)
+	}
+	if createPayload["orders_text"] != "ABC123 1" || createPayload["currency"] != "usdt" {
+		t.Fatal("Tunvnmmo boost payload changed", createPayload)
+	}
+	detail, err := client.Order(context.Background(), "BUFF123")
+	if err != nil || detail.Status != "completed" || len(detail.Items) != 1 || !strings.Contains(detail.Items[0], "ABC123") || !strings.Contains(detail.Items[0], "1B") {
+		t.Fatal("Tunvnmmo boost poll failed", err, detail)
+	}
+	recent, err := client.RecentOrders(context.Background(), 20)
+	if err != nil || len(recent) != 1 || recent[0].OrderID != "BUFF123" {
+		t.Fatal("Tunvnmmo history failed", err, recent)
+	}
+}
+
 func TestMuseBoostQuantityAndInviteCodeValidation(t *testing.T) {
 	if quantity, err := museBoostQuantity("BOOST_30B"); err != nil || quantity != 30 {
 		t.Fatal("boost quantity parse failed", quantity, err)

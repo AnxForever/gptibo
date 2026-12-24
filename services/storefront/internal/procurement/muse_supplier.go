@@ -100,11 +100,42 @@ func NewPakaiMuseSupplier(base, key string, products map[string]string, vndPerUS
 }
 
 func (m *MuseSupplier) ResolveProduct(local string) (string, error) {
+	if m.Provider == "tunvnmmo" {
+		quantity, err := museBoostPlanQuantity(local)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("BOOST_%dB", quantity), nil
+	}
 	upstream, ok := m.ProductMap[local]
 	if !ok || !identifier.MatchString(upstream) {
 		return "", errors.New("supplier product mapping missing")
 	}
 	return upstream, nil
+}
+
+func NewTunvnmmoMuseSupplier(base, key string, vndPerUSD int64) (*MuseSupplier, error) {
+	u, e := url.Parse(base)
+	if e != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || key == "" || vndPerUSD <= 0 {
+		return nil, errors.New("invalid Tunvnmmo MuseSupplier configuration")
+	}
+	return &MuseSupplier{Base: strings.TrimRight(base, "/"), Key: key, HTTP: client(20), Provider: "tunvnmmo", VNDPerUSD: vndPerUSD}, nil
+}
+
+func museBoostPlanQuantity(plan string) (int, error) {
+	raw, ok := strings.CutPrefix(plan, "muse-boost-")
+	if !ok {
+		return 0, errors.New("invalid Muse boost plan")
+	}
+	raw, ok = strings.CutSuffix(raw, "b")
+	if !ok {
+		return 0, errors.New("invalid Muse boost plan")
+	}
+	quantity, err := strconv.Atoi(raw)
+	if err != nil || quantity < 1 || quantity > 30 {
+		return 0, errors.New("invalid Muse boost plan quantity")
+	}
+	return quantity, nil
 }
 
 func museSupplierError(status int, path string) error {
@@ -375,6 +406,137 @@ func (m *MuseSupplier) pakaiBoostView(ctx context.Context, product string, boost
 	}, nil
 }
 
+type tunvnmmoBuffLine struct {
+	InviteCode   string `json:"invite_code"`
+	QuantityB    int    `json:"quantity_b"`
+	SellPriceVND int64  `json:"sell_price_vnd"`
+	Currency     string `json:"currency"`
+	Status       string `json:"status"`
+	OrderCode    string `json:"order_code"`
+	CompletedAt  string `json:"completed_at"`
+}
+
+type tunvnmmoBuffBatch struct {
+	BatchID      string             `json:"batch_id"`
+	SellPriceVND int64              `json:"sell_price_vnd"`
+	Orders       []tunvnmmoBuffLine `json:"orders"`
+	IsDone       bool               `json:"is_done"`
+}
+
+func (m *MuseSupplier) tunvnmmoCall(ctx context.Context, method, path string, payload, out any) error {
+	var body []byte
+	if payload != nil {
+		var err error
+		body, err = json.Marshal(payload)
+		if err != nil {
+			return err
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, method, m.Base+path, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("X-API-Key", m.Key)
+	req.Header.Set("Accept", "application/json")
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	res, err := m.HTTP.Do(req)
+	if err != nil {
+		return errors.New("supplier response unknown")
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	if err != nil {
+		return err
+	}
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		return museSupplierError(res.StatusCode, path)
+	}
+	var envelope struct {
+		Success *bool  `json:"success"`
+		Error   string `json:"error"`
+	}
+	if json.Unmarshal(raw, &envelope) != nil || envelope.Success == nil || !*envelope.Success {
+		return errors.New("invalid tunvnmmo supplier response")
+	}
+	if out != nil && json.Unmarshal(raw, out) != nil {
+		return errors.New("invalid tunvnmmo supplier data")
+	}
+	return nil
+}
+
+func (m *MuseSupplier) tunvnmmoProducts() MuseCatalog {
+	out := MuseCatalog{Products: []MuseProduct{}, VNDPerUSD: m.VNDPerUSD}
+	for quantity := 1; quantity <= 30; quantity++ {
+		price := int64(990 * quantity)
+		if quantity == 30 {
+			price = 22500
+		}
+		out.Products = append(out.Products, MuseProduct{ID: fmt.Sprintf("BOOST_%dB", quantity), Name: "Muse Token Boost", Price: price, Stock: 1000000, Format: "text"})
+	}
+	return out
+}
+
+func (m *MuseSupplier) tunvnmmoOrderView(product, batchID string, line tunvnmmoBuffLine) (MuseOrder, error) {
+	quantity, err := museBoostQuantity(product)
+	if err != nil || line.QuantityB != quantity {
+		return MuseOrder{}, errors.New("invalid tunvnmmo boost order")
+	}
+	status := "pending"
+	switch strings.ToLower(line.Status) {
+	case "done", "completed", "success":
+		status = "completed"
+	case "failed", "cancelled", "canceled":
+		status = "failed"
+	case "refunded":
+		status = "refunded"
+	}
+	items := []string{}
+	if status == "completed" {
+		items = append(items, fmt.Sprintf("Muse Token 代充完成\n邀请码：%s\n数量：%dB\n任务号：%s\n请登录 Muse 查看账户余额。", line.InviteCode, quantity, batchID))
+	}
+	return MuseOrder{
+		OrderID: batchID, ProductID: product, ProductName: "Muse Token Boost",
+		Quantity: quantity, TotalPrice: line.SellPriceVND,
+		Status: status, Items: items, ItemsCount: len(items),
+	}, nil
+}
+
+func (m *MuseSupplier) tunvnmmoCreateBoost(ctx context.Context, product string, quantity int, code string) (MuseOrder, error) {
+	var out tunvnmmoBuffBatch
+	payload := map[string]any{"orders_text": code + " " + strconv.Itoa(quantity), "currency": "usdt"}
+	if err := m.tunvnmmoCall(ctx, "POST", "/api/buff/order", payload, &out); err != nil {
+		return MuseOrder{}, err
+	}
+	if !identifier.MatchString(out.BatchID) || len(out.Orders) != 1 {
+		return MuseOrder{}, errors.New("invalid tunvnmmo buff batch")
+	}
+	line := out.Orders[0]
+	if line.SellPriceVND <= 0 {
+		line.SellPriceVND = out.SellPriceVND
+	}
+	return m.tunvnmmoOrderView(product, out.BatchID, line)
+}
+
+func (m *MuseSupplier) tunvnmmoOrder(ctx context.Context, product, batchID string) (MuseOrder, error) {
+	var out tunvnmmoBuffBatch
+	if err := m.tunvnmmoCall(ctx, "GET", "/api/buff/status?batch_id="+url.QueryEscape(batchID), nil, &out); err != nil {
+		return MuseOrder{}, err
+	}
+	if len(out.Orders) != 1 {
+		return MuseOrder{}, errors.New("invalid tunvnmmo buff status")
+	}
+	line := out.Orders[0]
+	if line.SellPriceVND <= 0 {
+		line.SellPriceVND = out.SellPriceVND
+	}
+	if product == "" {
+		product = fmt.Sprintf("BOOST_%dB", line.QuantityB)
+	}
+	return m.tunvnmmoOrderView(product, batchID, line)
+}
+
 func (m *MuseSupplier) pakaiOrderView(ctx context.Context, order pakaiOrder) (MuseOrder, error) {
 	rates, err := m.pakaiRates(ctx)
 	if err != nil {
@@ -406,6 +568,9 @@ func (m *MuseSupplier) pakaiOrderView(ctx context.Context, order pakaiOrder) (Mu
 }
 
 func (m *MuseSupplier) Products(ctx context.Context) (MuseCatalog, error) {
+	if m.Provider == "tunvnmmo" {
+		return m.tunvnmmoProducts(), nil
+	}
 	if m.Provider == "pakai" {
 		rates, err := m.pakaiRates(ctx)
 		if err != nil {
@@ -447,6 +612,20 @@ func (m *MuseSupplier) Products(ctx context.Context) (MuseCatalog, error) {
 }
 
 func (m *MuseSupplier) Balance(ctx context.Context) (int64, error) {
+	if m.Provider == "tunvnmmo" {
+		var out struct {
+			BalanceVND  int64   `json:"balance_vnd"`
+			BalanceUSDT float64 `json:"balance_usdt"`
+			USDTVND     float64 `json:"usdt_vnd"`
+		}
+		if err := m.tunvnmmoCall(ctx, "GET", "/api/balance", nil, &out); err != nil {
+			return 0, err
+		}
+		if out.BalanceVND < 0 || out.BalanceUSDT < 0 || out.USDTVND <= 0 {
+			return 0, errors.New("invalid Tunvnmmo balance")
+		}
+		return out.BalanceVND + int64(math.Round(out.BalanceUSDT*out.USDTVND)), nil
+	}
 	if m.Provider == "pakai" {
 		rates, err := m.pakaiRates(ctx)
 		if err != nil {
@@ -499,6 +678,9 @@ func (m *MuseSupplier) CreateBoost(ctx context.Context, product string, quantity
 	if err != nil || quantity != expected || !validMuseInviteCode(code) || len(idempotencyKey) < 8 || len(idempotencyKey) > 128 {
 		return MuseOrder{}, errors.New("invalid Muse boost request")
 	}
+	if m.Provider == "tunvnmmo" {
+		return m.tunvnmmoCreateBoost(ctx, product, quantity, code)
+	}
 	var out struct {
 		Boost pakaiBoost `json:"boost"`
 	}
@@ -512,6 +694,9 @@ func (m *MuseSupplier) CreateBoost(ctx context.Context, product string, quantity
 func (m *MuseSupplier) Order(ctx context.Context, id string) (MuseOrder, error) {
 	if !identifier.MatchString(id) {
 		return MuseOrder{}, errors.New("invalid supplier order identity")
+	}
+	if m.Provider == "tunvnmmo" {
+		return m.tunvnmmoOrder(ctx, "", id)
 	}
 	if m.Provider == "pakai" {
 		var out struct {
@@ -546,6 +731,33 @@ func (m *MuseSupplier) Order(ctx context.Context, id string) (MuseOrder, error) 
 func (m *MuseSupplier) RecentOrders(ctx context.Context, limit int) ([]MuseOrder, error) {
 	if limit < 1 || limit > 100 {
 		return nil, errors.New("invalid supplier history limit")
+	}
+	if m.Provider == "tunvnmmo" {
+		var out struct {
+			Orders []struct {
+				BatchID      string `json:"batch_id"`
+				InviteCode   string `json:"invite_code"`
+				QuantityB    int    `json:"quantity_b"`
+				SellPriceVND int64  `json:"sell_price_vnd"`
+				Status       string `json:"status"`
+			} `json:"orders"`
+		}
+		if err := m.tunvnmmoCall(ctx, "GET", "/api/buff/orders?limit="+strconv.Itoa(limit), nil, &out); err != nil {
+			return nil, err
+		}
+		items := make([]MuseOrder, 0, min(limit, len(out.Orders)))
+		for _, order := range out.Orders {
+			if len(items) >= limit {
+				break
+			}
+			product := fmt.Sprintf("BOOST_%dB", order.QuantityB)
+			view, err := m.tunvnmmoOrderView(product, order.BatchID, tunvnmmoBuffLine{InviteCode: order.InviteCode, QuantityB: order.QuantityB, SellPriceVND: order.SellPriceVND, Status: order.Status})
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, view)
+		}
+		return items, nil
 	}
 	if m.Provider == "pakai" {
 		var out struct {

@@ -1,14 +1,22 @@
-export const MUSE_BOOST_PLANS = {
-  'muse-boost-1b': { quantityB: 1, productId: 'BOOST_1B', name: '1B Token 代充', price: 0.5 },
-  'muse-boost-5b': { quantityB: 5, productId: 'BOOST_5B', name: '5B Token 代充', price: 2.5 },
-  'muse-boost-10b': { quantityB: 10, productId: 'BOOST_10B', name: '10B Token 代充', price: 5 },
-  'muse-boost-30b': { quantityB: 30, productId: 'BOOST_30B', name: '30B Token 代充', price: 15 },
-} as const
+export const MUSE_BOOST_MIN_B = 1
+export const MUSE_BOOST_MAX_B = 30
+export const MUSE_BOOST_PRICE_CENTS_PER_B = 50
 
-export type MuseBoostPlan = keyof typeof MUSE_BOOST_PLANS
+export function museBoostQuantity(plan: string): number | null {
+  const match = /^muse-boost-([1-9]|[12][0-9]|30)b$/.exec(plan)
+  return match ? Number(match[1]) : null
+}
 
-export function isMuseBoostPlan(plan: string): plan is MuseBoostPlan {
-  return Object.hasOwn(MUSE_BOOST_PLANS, plan)
+export function isMuseBoostPlan(plan: string) {
+  return museBoostQuantity(plan) !== null
+}
+
+export function museBoostPlanId(quantityB: number) {
+  return `muse-boost-${quantityB}b`
+}
+
+export function museBoostPriceCents(quantityB: number) {
+  return quantityB * MUSE_BOOST_PRICE_CENTS_PER_B
 }
 
 export function validMuseInviteCode(code: string) {

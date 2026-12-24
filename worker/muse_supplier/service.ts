@@ -3,7 +3,7 @@ import { getOrder, type Order } from '../order-state.ts'
 import { emailCheckoutEnabled, sendSavedDelivery } from '../email-delivery.ts'
 import { emailProduct } from '../../shared/email-products.ts'
 import { membershipDeliveryMessage } from '../email.ts'
-import { MuseInsufficientBalance, MuseOrderNotFound, MuseOutOfStock, actualCost, balance, boostQuantity, configuration, create, createBoost, credentialHash, isMuseBoostPlan, isMuseSupplierPlan, localCostCeiling, mappings, order as supplierOrder, products, purchaseReceipt, rate, recentOrders, resolveProduct, validateMuseValue, validateProduct, type SupplierOrder } from './client.ts'
+import { MuseInsufficientBalance, MuseOrderNotFound, MuseOutOfStock, actualCost, balance, boostQuantity, configuration, create, createBoost, credentialHash, isMuseBoostPlan, isMuseSupplierPlan, localCostCeiling, musePlanLimit, order as supplierOrder, products, purchaseReceipt, rate, recentOrders, resolveProduct, validateMuseValue, validateProduct, type SupplierOrder } from './client.ts'
 
 type Purchase = { order_id: string; product_id: string; credential_hash: string; api_base: string; request_key: string; request_body: string; max_vnd: number; cny_per_usd: number; vnd_per_usd: number; instructions: string; state: string; supplier_order: string | null; actual_vnd: number | null; actual_usd_cents: number | null; actual_usd_micros: number | null; actual_cost_cents: number | null; value: string | null; attempted_at: number | null; lease_token: string | null; lease_until: number; next_check_at: number; updated_at: number }
 type Snapshot = { productId: string; fingerprint: string; base: string; ceiling: number; fx: number; vndPerUsd: number; instructions: string; requestBody: Record<string, unknown> }
@@ -16,19 +16,19 @@ const minMarginCents = 10
 export async function museSupplierSnapshot(env: Env, plan: string, sale: number, supply: number | undefined, instructions: string, inviteCode = ''): Promise<Snapshot> {
   if (!isMuseSupplierPlan(plan) || !museSupplierCheckoutEnabled(env)) throw new ApiError('该商品自动发货暂未开放。', 409)
   if (isMuseBoostPlan(plan) && !/^[A-Za-z0-9]{6}$/.test(inviteCode)) throw new ApiError('请填写本人 Muse 账户的 6 位邀请码，仅包含字母和数字。', 400)
-  const mapping = mappings[plan], fx = rate(env), productId = resolveProduct(env, plan), catalog = await products(env)
+  const mapping = musePlanLimit(plan), fx = rate(env), productId = resolveProduct(env, plan), catalog = await products(env)
   validateProduct(catalog.products, productId, mapping.maxVnd)
   const product = catalog.products.find(item => item.id === productId)!
   const cost = localCostCeiling(product.price, catalog.usdt_rate, fx)
   if (cost + minMarginCents > sale || (supply !== undefined && (cost >= supply || supply > sale))) throw new ApiError('采购成本与售价不匹配。', 409)
-  const requestBody = isMuseBoostPlan(plan) ? { code: inviteCode, quantityB: (mappings[plan] as { quantityB: number }).quantityB, idempotencyKey: 'pakai-boost-' + crypto.randomUUID() } : { product_id: productId, quantity: 1 }
+  const requestBody = isMuseBoostPlan(plan) ? { code: inviteCode, quantityB: musePlanLimit(plan).quantityB!, idempotencyKey: 'pakai-boost-' + crypto.randomUUID() } : { product_id: productId, quantity: 1 }
   return { productId, fingerprint: await credentialHash(env), base: configuration(env).base, ceiling: mapping.maxVnd, fx, vndPerUsd: catalog.usdt_rate, instructions, requestBody }
 }
 export async function museSupplierPreflight(env: Env, plan: string) {
   if (!isMuseSupplierPlan(plan) || !museSupplierCheckoutEnabled(env)) throw new ApiError('Muse 自动发货未配置。', 409)
   const row = await env.INTEREST_DB.prepare('SELECT price_cents,enabled FROM catalog_plans WHERE id=?').bind(plan).first<{ price_cents: number; enabled: number }>()
   if (!row) throw new ApiError('套餐不存在。', 404)
-  const mapping = mappings[plan], fx = rate(env), productId = resolveProduct(env, plan), catalog = await products(env)
+  const mapping = musePlanLimit(plan), fx = rate(env), productId = resolveProduct(env, plan), catalog = await products(env)
   const product = validateProduct(catalog.products, productId, mapping.maxVnd)
   const cost = localCostCeiling(product.price, catalog.usdt_rate, fx)
   const wallet = await balance(env)

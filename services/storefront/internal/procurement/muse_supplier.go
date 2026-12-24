@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -87,7 +88,15 @@ func NewPakaiMuseSupplier(base, key string, products map[string]string, vndPerUS
 			return nil, errors.New("invalid Pakai MuseSupplier product mapping")
 		}
 	}
-	return &MuseSupplier{Base: strings.TrimRight(base, "/"), Key: key, ProductMap: products, HTTP: client(20), Provider: "pakai", VNDPerUSD: vndPerUSD}, nil
+	full := make(map[string]string, len(products)+30)
+	maps.Copy(full, products)
+	for quantity := 1; quantity <= 30; quantity++ {
+		local := fmt.Sprintf("muse-boost-%db", quantity)
+		if _, ok := full[local]; !ok {
+			full[local] = fmt.Sprintf("BOOST_%dB", quantity)
+		}
+	}
+	return &MuseSupplier{Base: strings.TrimRight(base, "/"), Key: key, ProductMap: full, HTTP: client(20), Provider: "pakai", VNDPerUSD: vndPerUSD}, nil
 }
 
 func (m *MuseSupplier) ResolveProduct(local string) (string, error) {

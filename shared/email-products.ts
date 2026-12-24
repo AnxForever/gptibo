@@ -1,4 +1,5 @@
 import { isXGiftPlan } from './xgift-products.ts'
+import { museBoostQuantity } from './muse-boost.ts'
 export const EMAIL_PRODUCTS = {
   'gmail-account': { productId: 'gmail', name: 'Gmail 邮箱账号', kind: 'cdk', label: '账号资料', duration: '1 个账号' },
   // The retired `plus` row stays out of this map: it was sold as an own-account
@@ -31,7 +32,10 @@ export const EMAIL_PRODUCTS = {
 export type EmailPlan = keyof typeof EMAIL_PRODUCTS
 export const EMAIL_PRODUCT_IDS: ReadonlySet<string> = new Set(Object.values(EMAIL_PRODUCTS).map(product => product.productId))
 export function emailProduct(plan: string) {
-  return Object.hasOwn(EMAIL_PRODUCTS, plan) ? EMAIL_PRODUCTS[plan as EmailPlan] : null
+  if (Object.hasOwn(EMAIL_PRODUCTS, plan)) return EMAIL_PRODUCTS[plan as EmailPlan]
+  const quantityB = museBoostQuantity(plan)
+  if (quantityB !== null) return { productId: 'muse', name: `Muse AI · ${quantityB}B Token 代充`, kind: 'cdk' as const, label: '代充结果', duration: `${quantityB}B Token` }
+  return null
 }
 export function productNameForPlan(plan: string) {
   return isXGiftPlan(plan) ? 'X Premium' : emailProduct(plan)?.name ?? (plan === 'codex-sms-once' ? 'Codex 接码' : 'ChatGPT')

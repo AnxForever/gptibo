@@ -29,7 +29,8 @@ const deliveryTemplates: Readonly<Record<string, 'delivery-elevenlabs' | 'delive
 }
 
 export function deliveryTemplateFor(plan?: string) {
-  return plan === undefined ? undefined : deliveryTemplates[plan]
+  if (plan === undefined) return undefined
+  return deliveryTemplates[plan] ?? (plan.startsWith('muse-boost-') ? 'delivery-boost' : undefined)
 }
 
 export function membershipDeliveryMessage(kind: 'link' | 'cdk', orderId: string, value: string, instructions: string, plan?: string) {

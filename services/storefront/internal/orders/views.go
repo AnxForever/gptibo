@@ -190,7 +190,10 @@ func EmailKind(plan string) string {
 	// but it stays out of EMAIL_PRODUCTS: the storefront still sells it as a
 	// subscription rather than as an email product. chatgpt-plus-1m is the
 	// ready-made account SKU and is an email product.
-	case "duolingo-12m", "gmail-account", "plus", "elevenlabs-creator-3m", "gemini-plus-6m", "muse-account", "muse-1b", "muse-2b", "muse-31b", "muse-invite-assist", "muse-boost-1b", "muse-boost-5b", "muse-boost-10b", "muse-boost-30b", "notion-business-3m", "chatgpt-plus-1m", "adobe-creative-cloud-1m":
+	case "duolingo-12m", "gmail-account", "plus", "elevenlabs-creator-3m", "gemini-plus-6m", "muse-account", "muse-1b", "muse-2b", "muse-31b", "muse-invite-assist", "notion-business-3m", "chatgpt-plus-1m", "adobe-creative-cloud-1m":
+		return "cdk"
+	}
+	if strings.HasPrefix(plan, "muse-boost-") {
 		return "cdk"
 	}
 	return ""

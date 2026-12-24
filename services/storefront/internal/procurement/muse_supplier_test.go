@@ -120,7 +120,7 @@ func TestPakaiMuseSupplierAdaptsRatesBalanceOrdersAndDelivery(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api/v1/rates":
-			_, _ = io.WriteString(w, `{"ok":true,"data":{"idrPerUsd":20000,"museAccounts":{"MUSE_ACCOUNT_1B":{"priceIdr":6000,"stock":10}}}}`)
+			_, _ = io.WriteString(w, `{"ok":true,"data":{"idrPerUsd":20000,"tokenTiers":[[1,29,750],[30,30,650]],"museAccounts":{"MUSE_ACCOUNT_1B":{"priceIdr":6000,"stock":10}}}}`)
 		case "/api/v1/account/balance":
 			_, _ = io.WriteString(w, `{"ok":true,"data":{"availableRp":100000}}`)
 		case "/api/v1/muse-accounts/buy":
@@ -142,8 +142,12 @@ func TestPakaiMuseSupplierAdaptsRatesBalanceOrdersAndDelivery(t *testing.T) {
 	}
 	client.HTTP = server.Client()
 	catalog, err := client.Products(context.Background())
-	if err != nil || len(catalog.Products) != 1 || catalog.Products[0].Price != 7800 {
+	if err != nil || len(catalog.Products) != 31 {
 		t.Fatal("Pakai catalog conversion failed", err, catalog)
+	}
+	account1b, err := findMuseProduct(catalog, "MUSE_ACCOUNT_1B")
+	if err != nil || account1b.Price != 7800 {
+		t.Fatal("Pakai account catalog price wrong", err, account1b)
 	}
 	balance, err := client.Balance(context.Background())
 	if err != nil || balance != 130000 {
@@ -192,8 +196,12 @@ func TestPakaiMuseSupplierBoostRatesCreateAndPoll(t *testing.T) {
 	}
 	client.HTTP = server.Client()
 	catalog, err := client.Products(context.Background())
-	if err != nil || len(catalog.Products) != 1 || catalog.Products[0].Price != 4875 {
+	if err != nil || len(catalog.Products) != 30 {
 		t.Fatal("Pakai boost catalog conversion failed", err, catalog)
+	}
+	boost5b, err := findMuseProduct(catalog, "BOOST_5B")
+	if err != nil || boost5b.Price != 4875 {
+		t.Fatal("Pakai boost 5B catalog price wrong", err, boost5b)
 	}
 	created, err := client.CreateBoost(context.Background(), "BOOST_5B", 5, "ABC123", "pakai-boost-fixture")
 	if err != nil || created.OrderID != "boost-job-1" || created.Status != "pending" || created.Quantity != 5 || created.TotalPrice != 4875 {

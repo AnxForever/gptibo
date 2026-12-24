@@ -81,6 +81,8 @@ func Message(kind, plan, id, value, instructions, origin string, brands ...maile
 		template = "delivery-gmail"
 	} else if account, ok := credentialPlans[plan]; ok {
 		template = account
+	} else if strings.HasPrefix(plan, "muse-boost-") {
+		template = "delivery-boost"
 	} else if custom, ok := linkPlans[plan]; ok {
 		template = custom
 	} else if kind == "link" {

@@ -5,14 +5,21 @@ export const mappings = {
   'muse-1b': { maxVnd: 2500 },
   'muse-2b': { maxVnd: 3500 },
   'muse-31b': { maxVnd: 33000 },
-  'muse-boost-1b': { maxVnd: 1500, quantityB: 1 },
-  'muse-boost-5b': { maxVnd: 7500, quantityB: 5 },
-  'muse-boost-10b': { maxVnd: 15000, quantityB: 10 },
-  'muse-boost-30b': { maxVnd: 40000, quantityB: 30 },
 } as const
 export type MusePlan = keyof typeof mappings
-export const isMuseSupplierPlan = (plan: string): plan is MusePlan => Object.hasOwn(mappings, plan)
-export const isMuseBoostPlan = (plan: string): plan is MusePlan => plan.startsWith('muse-boost-') && Object.hasOwn(mappings, plan)
+export function boostQuantityFromPlan(plan: string): number | null {
+  const match = /^muse-boost-([1-9]|[12][0-9]|30)b$/.exec(plan)
+  return match ? Number(match[1]) : null
+}
+export const isMuseBoostPlan = (plan: string) => boostQuantityFromPlan(plan) !== null
+export const isMuseSupplierPlan = (plan: string) => Object.hasOwn(mappings, plan) || isMuseBoostPlan(plan)
+export function musePlanLimit(plan: string): { maxVnd: number; quantityB?: number } {
+  const quantityB = boostQuantityFromPlan(plan)
+  if (quantityB !== null) return { maxVnd: 1500 * quantityB, quantityB }
+  const limit = (mappings as Record<string, { maxVnd: number }>)[plan]
+  if (!limit) throw new ApiError('Muse 供应商商品映射缺失。', 503)
+  return limit
+}
 export type Product = { id: string; name: string; group?: string; price: number; stock: number; format?: string; description?: string }
 export type Catalog = { products: Product[]; usdt_rate: number }
 export type SupplierOrder = { order_id: string; product_id?: string; product_name?: string; quantity: number; total_price: number; status: string; items?: string[]; items_count?: number; refunded?: number; wallet_balance?: number }
@@ -36,6 +43,12 @@ export function configuration(env: Env) {
   for (const [local, upstream] of Object.entries(products)) if (!identifier.test(local) || typeof upstream !== 'string' || !identifier.test(upstream)) throw new ApiError('Muse 供应商商品映射无效。', 503)
   const vndPerUsd = Number(env.MUSE_SUPPLIER_VND_PER_USD)
   if (provider === 'pakai' && (!Number.isSafeInteger(vndPerUsd) || vndPerUsd <= 0)) throw new ApiError('Muse 供应商记账汇率未配置。', 503)
+  if (provider === 'pakai') {
+    for (let quantityB = 1; quantityB <= 30; quantityB++) {
+      const local = `muse-boost-${quantityB}b`
+      if (!products[local]) products[local] = `BOOST_${quantityB}B`
+    }
+  }
   return { base: provider === 'pakai' ? url.origin + '/api/v1' : url.origin, products, provider, vndPerUsd }
 }
 export function resolveProduct(env: Env, local: string) {

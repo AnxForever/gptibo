@@ -170,7 +170,7 @@ func (s Service) sendReminder(ctx context.Context, row map[string]any, lease str
 	return tag.RowsAffected() == 1, nil
 }
 func (s Service) PreviewMembership(ctx context.Context, plan, key string) (map[string]any, error) {
-	if (plan != "duolingo-12m" && plan != "gemini-pro-18m" && plan != "gemini-plus-6m" && plan != "elevenlabs-creator-3m" && plan != "muse-account" && plan != "muse-1b" && plan != "muse-2b" && plan != "muse-31b" && plan != "muse-invite-assist" && plan != "muse-boost-1b" && plan != "muse-boost-5b" && plan != "muse-boost-10b" && plan != "muse-boost-30b" && plan != "notion-business-3m" && plan != "plus" && plan != "chatgpt-plus-1m" && plan != "adobe-creative-cloud-1m" && plan != "devin-max-1m") || !security.ValidID(key) {
+	if (plan != "duolingo-12m" && plan != "gemini-pro-18m" && plan != "gemini-plus-6m" && plan != "elevenlabs-creator-3m" && plan != "muse-account" && plan != "muse-1b" && plan != "muse-2b" && plan != "muse-31b" && plan != "muse-invite-assist" && plan != "notion-business-3m" && plan != "plus" && plan != "chatgpt-plus-1m" && plan != "adobe-creative-cloud-1m" && plan != "devin-max-1m" && !strings.HasPrefix(plan, "muse-boost-")) || !security.ValidID(key) {
 		return nil, fault.New(400, "预览套餐或请求编号无效。")
 	}
 	if s.Sender == nil || s.AdminEmail == "" {

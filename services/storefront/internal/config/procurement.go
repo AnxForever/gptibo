@@ -28,6 +28,10 @@ func LoadProcurement() (*procurement.Service, error) {
 	if e != nil {
 		return nil, e
 	}
+	s.HahaSMSEnabled, e = flag("HAHA_SMS_CHECKOUT_ENABLED")
+	if e != nil {
+		return nil, e
+	}
 	if os.Getenv("ORDER_TESTING_ENABLED") == "true" {
 		s.EmailEnabled = false
 	}
@@ -117,6 +121,28 @@ func LoadProcurement() (*procurement.Service, error) {
 		s.MuseFX, e = strconv.ParseFloat(os.Getenv("MUSE_SUPPLIER_CNY_PER_USD"), 64)
 		if e != nil || !(s.MuseFX > 0 && s.MuseFX <= 100) {
 			return nil, errors.New("invalid MUSE_SUPPLIER_CNY_PER_USD")
+		}
+	}
+	enabled, e = flag("HAHA_SMS_ENABLED")
+	if e != nil {
+		return nil, e
+	}
+	if enabled {
+		key, e := Secret("HAHA_SMS_API_KEY")
+		if e != nil {
+			return nil, e
+		}
+		base := os.Getenv("HAHA_SMS_API_BASE")
+		if base == "" {
+			return nil, errors.New("HAHA_SMS_API_BASE is required when HAHA_SMS_ENABLED is true")
+		}
+		cost, parseErr := strconv.ParseInt(strings.TrimSpace(os.Getenv("HAHA_SMS_CNY_PER_COUNT")), 10, 64)
+		if parseErr != nil || cost <= 0 {
+			return nil, errors.New("invalid HAHA_SMS_CNY_PER_COUNT")
+		}
+		s.HahaSMS, e = procurement.NewHahaSMS(base, key, cost)
+		if e != nil {
+			return nil, e
 		}
 	}
 	s.CanbosoEnabled, e = flag("CANBOSO_CHECKOUT_ENABLED")

@@ -52,6 +52,19 @@ func (s *Service) View(ctx context.Context, kind, id string) (map[string]any, er
 		v["vndPerUsd"] = p.VNDPerUSD
 		v["cnyPerUsd"] = p.FX
 		v["recentOrders"] = s.museRecentOrders(ctx, p)
+	} else if kind == "haha_sms" {
+		if r, err := findHahaRow(ctx, s.Store.DB, id, false); err == nil {
+			v["phone"] = r.Phone
+			v["formattedPhone"] = r.FormattedPhone
+			v["country"] = r.Country
+			v["smsCode"] = r.SMSCode
+			v["replaceCount"] = r.ReplaceCount
+			v["maxReplaces"] = r.MaxReplaces
+			v["expiresAt"] = r.ExpiresAt
+			v["actualCostCents"] = r.ActualCostCents
+			v["supplierOrder"] = r.SupplierOrder
+			v["updatedAt"] = r.UpdatedAt
+		}
 	} else {
 		v["actualUsdCents"] = p.USD
 		v["actualUsdMicros"] = p.USDMicros

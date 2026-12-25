@@ -6,11 +6,11 @@ import (
 )
 
 type viewRelations struct {
-	supportsWarranty                             bool
-	contacts                                     catalog.Contacts
-	supplier, attempts, gift, delivery, purchase []map[string]any
-	settlement                                   any
-	payment                                      map[string]any
+	supportsWarranty                                   bool
+	contacts                                           catalog.Contacts
+	supplier, attempts, gift, delivery, purchase, sms  []map[string]any
+	settlement                                         any
+	payment                                            map[string]any
 }
 
 // Views loads each relation once per page, rather than once per order.
@@ -54,6 +54,7 @@ func (s Service) Views(ctx context.Context, q Query, list []Order, admin bool) (
 		{`SELECT order_id,state FROM muse_supplier_orders WHERE order_id=ANY($1::text[])`, func(v *viewRelations, r map[string]any) { v.purchase = append(v.purchase, r) }},
 		{`SELECT order_id,state FROM canboso_orders WHERE order_id=ANY($1::text[])`, func(v *viewRelations, r map[string]any) { v.purchase = append(v.purchase, r) }},
 		{`SELECT order_id,state FROM inventory_items WHERE order_id=ANY($1::text[])`, func(v *viewRelations, r map[string]any) { v.purchase = append(v.purchase, r) }},
+		{`SELECT order_id,state,country,sms_code,replace_count,max_replaces,replace_available_at,expires_at,received_at FROM haha_sms_orders WHERE order_id=ANY($1::text[])`, func(v *viewRelations, r map[string]any) { v.sms = append(v.sms, r) }},
 	}
 	if admin {
 		queries = append(queries, struct {

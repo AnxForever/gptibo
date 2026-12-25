@@ -29,8 +29,9 @@ type Service struct {
 	MuseSupplier                            *MuseSupplier
 	Canboso                                 *CanbosoSupplier
 	CanbosoKeys                             map[string]*CanbosoSupplier
+	HahaSMS                                 *HahaSMS
 	GmailEnabled, NYEnabled, CanbosoEnabled bool
-	MuseEnabled                             bool
+	MuseEnabled, HahaSMSEnabled             bool
 	EmailEnabled, PaymentReady              bool
 	CredentialSecret                        string
 	GoodsID, MaxCents                       int64
@@ -124,6 +125,9 @@ func table(kind string) string {
 	if kind == "canboso" {
 		return "canboso_orders"
 	}
+	if kind == "haha_sms" {
+		return "haha_sms_orders"
+	}
 	panic("invalid procurement kind")
 }
 func find(ctx context.Context, q orders.Query, kind, id string) (Purchase, error) {
@@ -181,6 +185,11 @@ func resolveKind(sp supply, legacy string, canboso, delivery, muse, account bool
 	// back to a supplier or staff delivery would bypass the reservation ledger.
 	if sp.Supplier == "inventory" {
 		return "inventory"
+	}
+	// SMS stays owned by its channel even before the deployment configures a
+	// key, so an unconfigured channel hides the plan instead of falling back.
+	if sp.Supplier == "haha_sms" {
+		return "haha_sms"
 	}
 	if kind := pickKind(sp, legacy, canboso, delivery, muse, account); kind != "" || sp.Supplier != "" || sp.DeliveryKind == "" {
 		return kind
@@ -327,6 +336,8 @@ func (s *Service) enabledKind(kind string) bool {
 		return s.MuseEnabled && s.MuseSupplier != nil && s.MuseFX > 0 && s.MuseFX <= 100
 	case "canboso":
 		return s.CanbosoEnabled && s.canbosoReady() && s.CanbosoFX > 0 && s.CanbosoFX <= 100
+	case "haha_sms":
+		return s.HahaSMSEnabled && s.HahaSMS != nil && s.HahaSMS.CostCents > 0
 	case "inventory":
 		return s.inventoryConfigured()
 	case "manual":
@@ -379,11 +390,29 @@ func (s *Service) quote(ctx context.Context, plan string, sale int64, cost *int6
 		ceiling = int64(math.Ceil(float64(supplierCeiling) * s.FX))
 	case "canboso":
 		ceiling = int64(math.Ceil(float64(supplierCeiling) * s.CanbosoFX))
+	case "haha_sms":
+		// The SMS plan's ceiling is already denominated in CNY cents per code.
+		ceiling = supplierCeiling
 	}
-	if kind != "muse_supplier" && (ceiling >= sale || (cost != nil && (ceiling >= *cost || *cost > sale))) {
+	if kind != "muse_supplier" && kind != "haha_sms" && (ceiling >= sale || (cost != nil && (ceiling >= *cost || *cost > sale))) {
 		return quoteResult{}, fault.New(409, "采购成本与售价配置不匹配。")
 	}
 	switch kind {
+	case "haha_sms":
+		if product == "" || ceiling <= 0 {
+			return quoteResult{}, fault.New(409, "该商品未配置接码渠道，请联系管理员。")
+		}
+		if s.HahaSMS == nil || s.HahaSMS.CostCents <= 0 || s.HahaSMS.CostCents > ceiling || s.HahaSMS.CostCents >= sale || (cost != nil && s.HahaSMS.CostCents > *cost) {
+			return quoteResult{}, fault.New(409, "采购成本与售价配置不匹配。")
+		}
+		balance, e := s.HahaSMS.Balance(ctx)
+		if e != nil {
+			return quoteResult{}, hahaFault(e)
+		}
+		if balance.Available <= 0 {
+			return quoteResult{}, fault.New(409, "接码次数不足，请稍后再试。")
+		}
+		return quoteResult{}, nil
 	case "gmail":
 		g, e := s.AccountSupplier.Goods(ctx, s.GoodsID)
 		if e == nil {
@@ -501,6 +530,11 @@ func (s *Service) Snapshot(ctx context.Context, tx pgx.Tx, o orders.Order, in or
 		// The buyer key travels in the header; the stored body must not carry it.
 		body := raw(map[string]any{"product_id": product, "quantity": 1})
 		_, e = tx.Exec(ctx, `INSERT INTO canboso_orders(order_id,product_id,credential_hash,request_key,request_body,max_usd_cents,cny_per_usd,instructions,updated_at,supplier_account) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, o.ID, product, security.Hash(client.Key), "cbx_"+o.ID, body, usdCeiling, s.CanbosoFX, instructions, time.Now().UnixMilli(), account)
+	case "haha_sms":
+		if s.HahaSMS == nil {
+			return fault.New(503, "接码服务暂未配置。")
+		}
+		_, e = tx.Exec(ctx, `INSERT INTO haha_sms_orders(order_id,credential_hash,api_base,cost_cents,state,updated_at) VALUES($1,$2,$3,$4,'prepared',$5)`, o.ID, security.Hash(s.HahaSMS.Key), s.HahaSMS.Base, s.HahaSMS.CostCents, time.Now().UnixMilli())
 	case "muse_supplier":
 		if quoted.Product == "" || quoted.VNDPerUSD <= 0 {
 			return fault.New(503, "供应商商品或汇率暂不可用。")
@@ -561,6 +595,8 @@ func (s *Service) account(kind string, p Purchase) error {
 		return nil
 	} else if kind == "muse_supplier" && s.MuseSupplier != nil && p.Base == s.MuseSupplier.Base && p.Fingerprint == security.Hash(s.MuseSupplier.Key) {
 		return nil
+	} else if kind == "haha_sms" && s.HahaSMS != nil && p.Fingerprint == security.Hash(s.HahaSMS.Key) {
+		return nil
 	}
 	return fault.New(409, "采购账户已变化，请恢复原供应商凭据后核对。")
 }
@@ -589,6 +625,9 @@ func (s *Service) Fulfill(ctx context.Context, id string) error {
 	kind := o.ProcurementKind
 	if kind == "" {
 		kind = s.kind(ctx, o.Plan)
+	}
+	if kind == "haha_sms" {
+		return s.hahaSync(ctx, id)
 	}
 	if kind == "" || kind == "manual" {
 		return nil
@@ -798,6 +837,11 @@ func (s *Service) Reconcile(ctx context.Context) error {
 	var first error
 	if s.inventoryConfigured() {
 		first = s.ReconcileInventory(ctx)
+	}
+	if s.HahaSMS != nil {
+		if e := s.ReconcileHahaSMS(ctx); e != nil && first == nil {
+			first = e
+		}
 	}
 	for _, kind := range []string{"gmail", "delivery_supplier", "muse_supplier", "canboso"} {
 		if (kind == "gmail" && s.AccountSupplier == nil) || (kind == "delivery_supplier" && s.DeliverySupplier == nil) || (kind == "muse_supplier" && s.MuseSupplier == nil) || (kind == "canboso" && !s.canbosoReady()) {

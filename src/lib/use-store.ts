@@ -10,7 +10,8 @@ import type { AnnouncementSettings } from '../../shared/announcements'
 import { readStoreResources } from './store-reads'
 import { orderPollingPeriod } from './order-polling'
 
-export type ServerOrder = DemoOrder & { supportsWarranty?: boolean; paymentSummary?: { amountCents: number; feeCents: number; feeBps: number; refundedFeeCents: number } | null; xgift?: { username: string; state: string; receipt: string | null; failureCode: string | null; message: string } | null; delivery?: DeliverySummary; purchaseNote?: string; manualFulfillment?: boolean; isTest?: boolean; version: number; mode: 'demo' | 'live'; paymentStatus: string; planName: string; partnerName?: string; settlementStatus?: 'pending' | 'paid' | null; partnerSource?: { id: string; slug: string; name: string; email: string; wechat: string; qq: string } | null; supportContacts?: SupportContacts; updatedAt: number; fulfillment?: { precheckRequired?: boolean; syncError?: boolean; financialHold?: boolean; paymentUrl: string | null; paymentQr?: string | null; paymentKind?: 'qr' | 'link' | null; expiresAt: number | null; paymentExpired?: boolean; rechargeStatus: string | null; failureCode?: string | null; errorCategory?: string | null; resultCode?: string | null; progressStage?: string | null; progressVersion?: number; progressUpdatedAt?: number | null; attemptNo?: number | null; retryKey: string | null; retryMode: 'session' | 'access_token' | null; canSubmit: boolean; message: string | null; accountEmailMasked: string | null; finishedAt: number | null } }
+export type ServerSms = { state: string; country?: string; code?: string; replaceCount?: number; maxReplaces?: number; replaceAvailableAt?: number; expiresAt?: number; receivedAt?: number | null }
+export type ServerOrder = DemoOrder & { sms?: ServerSms; supportsWarranty?: boolean; paymentSummary?: { amountCents: number; feeCents: number; feeBps: number; refundedFeeCents: number } | null; xgift?: { username: string; state: string; receipt: string | null; failureCode: string | null; message: string } | null; delivery?: DeliverySummary; purchaseNote?: string; manualFulfillment?: boolean; isTest?: boolean; version: number; mode: 'demo' | 'live'; paymentStatus: string; planName: string; partnerName?: string; settlementStatus?: 'pending' | 'paid' | null; partnerSource?: { id: string; slug: string; name: string; email: string; wechat: string; qq: string } | null; supportContacts?: SupportContacts; updatedAt: number; fulfillment?: { precheckRequired?: boolean; syncError?: boolean; financialHold?: boolean; paymentUrl: string | null; paymentQr?: string | null; paymentKind?: 'qr' | 'link' | null; expiresAt: number | null; paymentExpired?: boolean; rechargeStatus: string | null; failureCode?: string | null; errorCategory?: string | null; resultCode?: string | null; progressStage?: string | null; progressVersion?: number; progressUpdatedAt?: number | null; attemptNo?: number | null; retryKey: string | null; retryMode: 'session' | 'access_token' | null; canSubmit: boolean; message: string | null; accountEmailMasked: string | null; finishedAt: number | null } }
 const shopSlug = storefrontShopSlug(location.pathname)
 let clientReady: Promise<unknown> | undefined
 function initializeClient() {
@@ -94,7 +95,8 @@ export function useStore(page: string) {
   const action = async (id: string, action: OrderAction) => {
     const order = orders.find(item => item.id === id)
     if (!order) return
-    return mutate(() => api(`/api/orders/${id}/demo-actions`, { action, version: order.version }), { id, action })
+    const endpoint = order.mode === 'live' ? `/api/orders/${id}/sms-actions` : `/api/orders/${id}/demo-actions`
+    return mutate(() => api(endpoint, { action, version: order.version }), { id, action })
   }
   const acceptOrder = (order: ServerOrder) => {
     generation.current++

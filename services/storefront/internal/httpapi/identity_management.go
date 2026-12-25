@@ -115,7 +115,7 @@ func register(r *gin.Engine, s *store.Store, opts Options) {
 		}
 		// Order preparation and fulfillment can make several bounded supplier calls.
 		// Leave time for the whole chain, not just its first 10-second request.
-		if c.Request.Method == http.MethodPost && (c.FullPath() == "/api/orders" || c.FullPath() == "/api/orders/:id/fulfillment") || strings.Contains(c.FullPath(), "/xgift/") || c.FullPath() == "/api/admin/orders/:id/actions" || c.FullPath() == "/api/admin/recharge/reconcile" {
+		if c.Request.Method == http.MethodPost && (c.FullPath() == "/api/orders" || c.FullPath() == "/api/orders/:id/fulfillment" || c.FullPath() == "/api/orders/:id/sms-actions") || strings.Contains(c.FullPath(), "/xgift/") || c.FullPath() == "/api/admin/orders/:id/actions" || c.FullPath() == "/api/admin/recharge/reconcile" {
 			timeout = 45 * time.Second
 		}
 		if c.FullPath() == "/api/orders/:id/session-precheck" || c.FullPath() == "/api/admin/orders/:id/recharge-retry" {
@@ -538,6 +538,7 @@ func register(r *gin.Engine, s *store.Store, opts Options) {
 		}
 		registerProcurement(admin, opts.Procurement, token)
 		registerInventory(admin, opts.Procurement, token)
+		registerSmsActions(group, opts.Procurement, token)
 		registerMuseInvites(admin, s)
 	}
 	if opts.XGift != nil {

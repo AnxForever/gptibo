@@ -47,6 +47,24 @@ func (s Service) renderView(o Order, admin bool, related viewRelations) (map[str
 	if o.Phone != nil {
 		out["smsPhone"] = *o.Phone
 	}
+	if o.Plan == "codex-sms-once" || len(related.sms) > 0 {
+		sms := map[string]any{"state": "prepared"}
+		if len(related.sms) > 0 {
+			r := related.sms[0]
+			sms["state"] = r["state"]
+			sms["country"] = r["country"]
+			sms["replaceCount"] = r["replace_count"]
+			sms["maxReplaces"] = r["max_replaces"]
+			sms["replaceAvailableAt"] = r["replace_available_at"]
+			sms["expiresAt"] = r["expires_at"]
+			sms["receivedAt"] = r["received_at"]
+			// The code is shown only to a paid buyer who has not been refunded.
+			if o.Status == "success" && o.Payment == "paid" && o.Blocked == 0 && o.Hold == 0 && o.Refunded == 0 {
+				sms["code"] = r["sms_code"]
+			}
+		}
+		out["sms"] = sms
+	}
 	out["paymentSummary"] = related.payment
 	contacts := related.contacts
 	out["supportContacts"] = contacts

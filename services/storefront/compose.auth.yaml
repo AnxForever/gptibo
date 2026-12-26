@@ -13,6 +13,8 @@ services:
     environment:
       MAIL_ENABLED: "true"
       MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM for this environment}
+      # SECURITY_AUDIT_ENABLED 需要告警收件人；worker 不发管理员登录邮件，只需这一个地址。
+      SECURITY_ALERT_EMAIL: ${ADMIN_EMAIL:?set the fixed administrator email}
       RESEND_API_KEY_FILE: /run/secrets/resend_key
     secrets: [resend_key]
 secrets:

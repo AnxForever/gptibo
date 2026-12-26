@@ -1,4 +1,5 @@
 import { ORDER_PLANS, PLANS, type PlanId } from './demo-orders'
+import { museBoostQuantity } from '../../shared/muse-boost'
 
 export const PRODUCTS = [
   { id: 'x-premium', name: 'X Premium', category: '社交订阅', tagline: '你的账号，更多可能。', description: '选择 3 或 6 个月 Premium，继续你的精彩。', pitch: '只需 X 用户名，无需密码。', badge: '个人账号', unit: '份', quantity: '所选订阅周期', method: '账号充值', defaultPlan: 'x-premium-3m' as PlanId },
@@ -24,4 +25,12 @@ export const UPCOMING_PRODUCTS = [
 ] as const
 export function productPlans(id: ProductId) { return PLANS.filter(plan => plan.productId === id) }
 export function productForPlan(planId: PlanId) { return PRODUCTS.find(product => product.id === ORDER_PLANS.find(plan => plan.id === planId)!.productId)! }
+// Order rows and payment cards follow the purchased plan, not the shelf's current
+// copy, so historical Muse ready-account orders keep their own quantity label.
+export function planQuantityLabel(plan: string, productId: string, fallback: string) {
+  if (productId !== 'muse') return fallback
+  const quantityB = museBoostQuantity(plan)
+  if (quantityB !== null) return `${quantityB}B Token`
+  return plan === 'muse-invite-assist' ? '1 个邀请码' : '成品号'
+}
 export { readStorefrontPage as readPage } from './storefront-routing'

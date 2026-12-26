@@ -15,7 +15,7 @@ import { PurchaseFlow } from '@/components/purchase-flow'
 import { ProductCatalog } from '@/components/product-catalog'
 import { PurchaseWorkspace } from '@/components/purchase-workspace'
 import { RechargeGuide } from '@/components/recharge-guide'
-import { PRODUCTS, SMS_STEPS, productPlans, productForPlan, readPage } from '@/lib/products'
+import { PRODUCTS, SMS_STEPS, planQuantityLabel, productPlans, productForPlan, readPage } from '@/lib/products'
 import { resolveCatalogPlan } from '@/lib/catalog-display'
 import { EMAIL_PRODUCT_IDS, isManualDelivery as planNeedsStaff } from '../shared/email-products'
 import { isMuseBoostPlan } from '../shared/muse-boost'
@@ -220,7 +220,7 @@ function App() {
           return <button className="order-row" key={order.id} onClick={() => { setEmailOpen(false); setActiveId(order.id); setCheckoutOpen(true) }}>
             <ProductMark small productId={orderProduct.id} />
             <div className="order-row-main">
-              <strong>{t(orderProduct.name)} {order.planName ? t(order.planName) : t(orderPlan.name)}{orderPlan.renewalOnly && t(' · 续费')}<span>{t(orderProduct.quantity)}</span></strong>
+              <strong>{t(orderProduct.name)} {order.planName ? t(order.planName) : t(orderPlan.name)}{orderPlan.renewalOnly && t(' · 续费')}<span>{t(planQuantityLabel(order.plan, orderProduct.id, orderProduct.quantity))}</span></strong>
               <span>{order.id} <span className="order-date">· {new Date(order.createdAt).toLocaleString(locale === 'en' ? 'en-US' : 'zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></span>
             </div>
             <span className={'status-pill status-' + order.status}><span />{t(status)}</span>

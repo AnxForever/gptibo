@@ -15,7 +15,7 @@ import { visiblePolling } from '@/lib/visible-polling'
 import { checkoutSession } from '@/lib/checkout-session'
 import type { SessionPrecheck } from './session-precheck'
 import type { ServerOrder } from '@/lib/use-store'
-import { productForPlan } from '@/lib/products'
+import { planQuantityLabel, productForPlan } from '@/lib/products'
 import { paymentDeadline } from '../../shared/payment-window'
 import { publicAlipayQr } from '../../shared/public-payment'
 import '@/styles/live-checkout.css'
@@ -140,7 +140,7 @@ export function LiveCheckout({ order, open, onUpdated, onOrderUpdated, onOrders,
   return <div className="checkout-body live-checkout" aria-busy={Boolean(busy)}>
     {paused ? <div className="order-service-paused">{order.redemptionBlocked ? '本订单已由客服处理，无法再次兑换。如有疑问，请联系支持。' : info.financialHold ? info.message : order.refundHold ? '售后申请正在处理中，服务暂时暂停。' : '本订单已全额退款。'}{!order.redemptionBlocked && <><br />可在下方查看售后进度。</>}</div> : <>
       {order.status === 'pending' && <div className="live-payment">
-        {expired ? <PaymentMessage state="expired" title="订单已过期">付款有效期已结束，请重新下单。若已付款，请先核对付款结果，勿重复支付。</PaymentMessage> : qr ? <PaymentCard qr={qr} image={image} imageError={Boolean(imageError)} remaining={remaining} price={order.price} quantity={product.quantity} /> : <PaymentMessage state="loading" title="正在生成支付二维码">订单已保存，准备好后自动显示。长时间未显示，请刷新进度或联系客服。</PaymentMessage>}
+        {expired ? <PaymentMessage state="expired" title="订单已过期">付款有效期已结束，请重新下单。若已付款，请先核对付款结果，勿重复支付。</PaymentMessage> : qr ? <PaymentCard qr={qr} image={image} imageError={Boolean(imageError)} remaining={remaining} price={order.price} quantity={planQuantityLabel(order.plan, product.id, product.quantity)} /> : <PaymentMessage state="loading" title="正在生成支付二维码">订单已保存，准备好后自动显示。长时间未显示，请刷新进度或联系客服。</PaymentMessage>}
       </div>}
 
       <CheckoutStageTransition stage={info.canSubmit ? 'input' : order.status === 'processing' && !unknown ? 'processing' : 'other'}>{stage => <>

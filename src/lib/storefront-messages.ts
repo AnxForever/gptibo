@@ -241,6 +241,7 @@ export const englishMessages: Readonly<Record<string, string>> = {
   'Token 代充': 'Token top-up',
   ' / B': ' / B',
   ' / 个邀请码': ' / invite code',
+  '1 个邀请码': '1 invite code',
   '新用户邀请协助': 'New-user invite assistance',
   '合法邀请码与兑换说明': 'Legitimate invite code and redemption instructions',
   '自行注册 · 48 小时内兑换 · 不承诺固定 token': 'Self-register · Redeem within 48 hours · No fixed token promise',

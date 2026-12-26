@@ -144,7 +144,7 @@ export function PurchaseWorkspace({ product, plans, plan, selected, store, setSe
                 <div className="plan-option-top"><span>{plan.name}</span>{plan.id === 'chatgpt-plus-1m' && <span className="recommend-label">现货成品号</span>}</div>
                 <p>{plan.enabled ? plan.description : '暂停售卖'}</p>
               </div>
-              <div className="plan-price"><span>¥</span><strong>{plan.price}</strong><span>/ {product.unit}</span></div>
+              <div className="plan-price"><span>¥</span><strong>{plan.price}</strong><span>/ {isMuse && museInvite ? '个邀请码' : product.unit}</span></div>
             </div> : <RadioGroup value={plan.id} onValueChange={v => setSelected(v as PlanId)} className="plan-options subscription-plans" aria-label="商品套餐">
               {visiblePlans.map(p => <label key={p.id} className={`plan-option ${plan.id === p.id ? 'is-selected' : ''}`}><div className="plan-option-top"><RadioGroupItem value={p.id} disabled={!p.enabled} id={`plan-${p.id}`} aria-label={`${product.name} ${p.name}${p.renewalOnly ? '，仅续费' : ''}`} /><span>{p.name}</span>{p.renewalOnly ? <Badge variant="outline" className="renewal-badge">仅续费</Badge> : p.id === 'chatgpt-plus-1m' && <span className="recommend-label">日常之选</span>}</div><p>{p.enabled ? p.description : '暂停售卖'}</p><div className="plan-price"><span>¥</span><strong>{p.price}</strong><span>/ {product.unit}</span></div></label>)}
             </RadioGroup>}

@@ -16,6 +16,7 @@ import { ProductCatalog } from '@/components/product-catalog'
 import { PurchaseWorkspace } from '@/components/purchase-workspace'
 import { RechargeGuide } from '@/components/recharge-guide'
 import { PRODUCTS, SMS_STEPS, productPlans, productForPlan, readPage } from '@/lib/products'
+import { resolveCatalogPlan } from '@/lib/catalog-display'
 import { EMAIL_PRODUCT_IDS, isManualDelivery as planNeedsStaff } from '../shared/email-products'
 import { isMuseBoostPlan } from '../shared/muse-boost'
 import { orderLabel, ORDER_PLANS, type OrderAction, type PlanId } from '@/lib/demo-orders'
@@ -31,12 +32,9 @@ import './styles/catalog-conversion.css'
 import './styles/storefront-i18n.css'
 
 const faq = [
-  ['Pro 10× 可以新开吗？', '可以。Pro 10× 支持新开与续费，Pro 25× 也支持新开和自动充值。'],
-  ['如何完成充值？', '选择套餐，填写下单邮箱并完成支付宝付款，再按订单指引连接账号。开通进度和结果可在「我的订单」查看。'],
-  ['会更换我的 ChatGPT 账号吗？', '使用自己的账号开通或续费，无需购买共享账号。购买前请确认套餐适用范围。'],
-  ['Session 是什么？', 'Session 是账号登录凭据。仅在订单的账号连接步骤按指引提交，请勿写入售后备注或发送给其他人。'],
-  ['充值没有成功，该怎么办？', '先在「我的订单」查看进度，按提示处理或申请售后。请求超时不代表充值失败，请勿重复下单。'],
-  ['套餐价格是多少？', 'Plus ¥139／月，Pro 5× ¥699／月，Pro 10× ¥1400／月，Pro 25× ¥4500／月。下单以所选商店的套餐价格和订单确认金额为准。'],
+  ['如何购买？', '选择服务并进入详情页，确认套餐与说明后填写可收件邮箱，完成支付宝付款即可。'],
+  ['在哪里查看结果？', '通过「我的订单」查看进度或继续服务；也可通过下单邮箱验证找回。'],
+  ['退款如何处理？', '在原订单申请售后，平台审核后安排退款。未交付或交付失败可申请全额退款，已完成订单按实际情况审核。'],
 ]
 const smsFaq = [
   ['Codex 接码怎么购买？', '选择单次接码并完成付款，然后在订单中获取手机号、查询短信接收结果。平台售价为 ¥10／次，以订单确认金额为准。'],
@@ -46,7 +44,7 @@ const smsFaq = [
 ]
 const generalFaq = [
   ['如何购买？', '选择服务，再进入详情页选择套餐。下单需填写可接收邮件的邮箱，服务开放情况以商品详情为准。'],
-  ['目前有哪些商品？', 'ElevenLabs Creator 3 个月、Gemini Plus 12 个月、Muse AI 成品号、Token 代充与新用户邀请协助、Notion Business 3 个月已上架；成品号付款后自动交付账号资料，Token 代充提交本人邀请码后自动处理，邀请协助由工作人员邮件交付邀请码与说明。Devin Max 1 个月限量 1 份，付款后由工作人员交付开通链接；ChatGPT 提供 Plus 1 个月成品号，付款后邮件交付账号资料；多邻国提供 1 年会员，通过邮件发货；Gmail 提供美国个人白号，付款后自动邮件发货；Codex 提供按次接码。Claude 与 Grok 待上架，可登记上线提醒。'],
+  ['目前有哪些商品？', '当前在售：ChatGPT Plus 1 个月成品号、Gemini Plus 12 个月、ElevenLabs Creator 3 个月、Notion Business 3 个月、Devin Max 1 个月，以及 Muse AI Token 代充与新用户邀请协助。具体价格、库存与交付方式以商品详情页为准。'],
   ['在哪里查看结果？', '通过「我的订单」查看进度或继续服务。订单保存在服务器，也可通过下单邮箱验证找回。'],
   ['退款如何处理？', '在原订单申请售后，平台审核后安排退款。未交付或交付失败可申请全额退款，已完成订单按实际情况审核。'],
 ]
@@ -67,7 +65,7 @@ function App() {
   const brandName = store.partner?.brandName || (platformBrand ? 'Anx' : t('商店'))
   const brandLogo = store.partner?.logo || ''
   const pageTitle = store.partner?.pageTitle
-  const description = store.partner?.description || t('AI 订阅、语言学习与工具服务，在这里按需选择。')
+  const description = store.partner?.description || t('AI 会员、工具账号与代充服务，在这里按需选择。')
   useEffect(() => {
     document.querySelector('meta[name="description"]')?.setAttribute('content', description)
     document.title = pageTitle || (platformBrand ? translateStorefront(locale, 'Anx · 会员订阅与工具服务') : brandName)
@@ -85,7 +83,11 @@ function App() {
   const productHidden = store.hiddenProductIds.includes(product.id)
   const isDetail = page === 'product/' + product.id
   const plans = productPlans(product.id).map(p => { const offer = store.catalog.find(item => item.id === p.id); return { ...p, price: offer ? offer.price_cents / 100 : p.price, enabled: Boolean(offer?.enabled) } })
-  const plan = plans.find(p => p.id === selected) ?? plans.find(p => p.id === product.defaultPlan)!
+  // A product whose plans are all paused is delisted: hide the paused shelf and
+  // send direct links to the delisted notice, while a globally paused shop keeps
+  // showing its configured prices.
+  const productDelisted = productHidden || (store.catalogReady && store.checkoutEnabled && !plans.some(p => p.enabled))
+  const plan = resolveCatalogPlan(plans, selected, product.defaultPlan)!
   const [purchaseDraft, setPurchaseDraft] = useState<{ plan: PlanId; price: number; purchaseNote?: string; supportsWarranty?: boolean }>(() => ({ plan: plan.id, price: plan.price }))
   const isGmail = product.id === 'gmail'
   const isEmailProduct = EMAIL_PRODUCT_IDS.has(product.id)
@@ -113,9 +115,33 @@ function App() {
             : '收到账号资料后请尽快登录并修改密码；购买当天首次登录质保，遇到问题通过原订单联系支持。'
   // Staff-delivered email products reserve the order at payment and ship by hand.
   const isManualDelivery = isEmailProduct && planNeedsStaff(plan.id)
+  const emailFaq = [
+    ['如何发货？', museBoost
+      ? '付款确认后自动使用你填写的本人 Muse 邀请码补充 Token，处理状态可在原订单查看，结果也会发送至下单邮箱。'
+      : museInvite
+        ? '付款确认后由工作人员发送邀请码与兑换说明，可在订单页查看，也会发送至下单邮箱。'
+        : isAccountDelivery
+          ? '付款确认后，账号资料与使用说明自动发送到下单邮箱，可在原订单查看发货进度。'
+          : isManualDelivery
+            ? '付款确认后由工作人员发送领取链接与说明，可在订单页查看，也会发送至下单邮箱。发货状态和进度可在原订单查看。'
+            : '付款确认后自动发货，领取资料与说明可在订单页查看，也会发送至下单邮箱。发货状态和进度可在原订单查看。'],
+    ['需要提交账号密码吗？', museBoost
+      ? '不需要账号密码或 Session。请只填写本人 Muse 账户设置中的 6 位邀请码，不要向任何人提供密码。'
+      : museInvite
+        ? '不需要。请自行注册 Muse 账号，只使用订单中的邀请码；不要向任何人提供账号密码。'
+        : isAccountDelivery
+          ? '不需要提供账号密码或 Session。收到邮件后按资料登录并立即改密，勿将资料转发给他人。'
+          : '下单不需要提供账号密码或 Session。收到邮件后，按领取链接或兑换说明操作。'],
+    ['没有收到邮件怎么办？', '请先确认订单是否已发货，再检查收件箱和垃圾邮件；仍未找到可通过原订单联系支持。'],
+  ]
+  const deliverySteps = [
+    ['01', museBoost ? '填写数量并付款' : museInvite ? '选择服务并付款' : isAccountDelivery ? '选择套餐并付款' : '选择会员并付款', museBoost ? '填写 1–30 的整数数量与本人 Muse 6 位邀请码，核对购买说明后完成支付。' : '填写能够正常接收邮件的邮箱，核对购买说明后完成支付。'],
+    ['02', museBoost ? '付款后自动代充' : isManualDelivery ? '付款后人工发货' : '付款后自动发货', museBoost ? '付款确认后自动使用你填写的邀请码补充 Token，处理状态可在订单页查看，也会发送至下单邮箱。' : museInvite ? '付款确认后由工作人员发送邀请码与兑换说明，可在订单页查看，也会发送至下单邮箱。' : isManualDelivery ? '付款确认后由工作人员发送领取链接与说明，可在订单页查看，也会发送至下单邮箱。' : '付款确认后自动发货，' + (isAccountDelivery ? '账号资料与说明' : '领取资料与说明') + '可在订单页查看，也会发送至下单邮箱。'],
+    ['03', museBoost ? '查看代充结果' : isAccountDelivery ? '查收资料，登录账号' : '查看邮件，完成领取', museInvite || museBoost || isAccountDelivery ? accountDeliveryNote : '按邮件中的说明领取或兑换，遇到问题可通过原订单联系支持。'],
+  ]
   const isXGift = product.id === 'x-premium'
   const isSms = product.id === 'codex-sms'
-  const subscriptionFaq = faq.map(([question, answer]) => [question, question === '套餐价格是多少？' ? productPlans('chatgpt').map(p => `${p.name} ¥${(store.catalog.find(offer => offer.id === p.id)?.price_cents ?? p.price * 100) / 100}／月`).join('，') + '。下单以所选商店的套餐价格和订单确认金额为准。' : answer])
+  const subscriptionFaq = faq
   const activeOrder = orders.find(o => o.id === activeId)
   useEffect(() => applyAppearance(dark), [dark])
   useScrollReveal(page)
@@ -142,7 +168,7 @@ function App() {
   }
   const help = () => { if (isDetail) document.getElementById('help')?.scrollIntoView({ behavior: 'auto' }); else setHelpOpen(true) }
   const openSupport = () => { setSupportOpen(true); void store.refresh(true) }
-  const beginPurchase = () => { if (productHidden) return; setPurchaseDraft({ plan: plan.id, price: plan.price, purchaseNote: store.catalog.find(item => item.id === plan.id)?.purchase_note, supportsWarranty: store.catalog.find(item => item.id === plan.id)?.supports_warranty !== false }); setAcceptedPlan(null); setEmailOpen(true); setPurchaseNoticeOpen(true); setCheckoutOpen(true) }
+  const beginPurchase = () => { if (productDelisted) return; setPurchaseDraft({ plan: plan.id, price: plan.price, purchaseNote: store.catalog.find(item => item.id === plan.id)?.purchase_note, supportsWarranty: store.catalog.find(item => item.id === plan.id)?.supports_warranty !== false }); setAcceptedPlan(null); setEmailOpen(true); setPurchaseNoticeOpen(true); setCheckoutOpen(true) }
   // Preserve the current step until the popup finishes its exit transition.
   const changeCheckoutOpen = (open: boolean) => { setCheckoutOpen(open) }
   const create = async (email: string, username?: string, preflightToken?: string, paymentMethod?: string, expectedFeeBps?: number, turnstileToken?: string, couponCode?: string, couponPrice?: number, inviteCode?: string) => { if (acceptedPlan !== purchaseDraft.plan) { setPurchaseNoticeOpen(true); return } const order = await store.create(purchaseDraft.plan, couponPrice ?? purchaseDraft.price, email, username, preflightToken, paymentMethod, expectedFeeBps, turnstileToken, purchaseDraft.supportsWarranty, couponCode, inviteCode); if (order) { setEmailOpen(false); setActiveId(order.id); setCheckoutOpen(true) } }
@@ -161,15 +187,15 @@ function App() {
       {page === 'store' ? <><section className="store-intro page-width reveal-in">
         <div><h1>{store.partner?.headline || <>{t('商店。')}<span>{t('找到适合你的服务。')}</span></>}</h1><p>{description}</p></div>
         <div className="store-intro-support"><span>{t('选购遇到问题？')}</span><Button variant="ghost" onClick={openSupport}>{t('联系支持')}<ArrowRight size={14} /></Button></div>
-        </section><ProductCatalog catalogReady={store.catalogReady} error={store.error} hiddenProductIds={store.hiddenProductIds} productOrder={store.productOrder} offers={store.catalog} onHelp={help} onOrders={() => navigate('orders')} onNavigate={navigate} /></> : isDetail && productHidden ? <section className="empty-orders page-width"><h1>{t('该商品已下架')}</h1><p>{t('商店暂不销售此商品，已有订单可在「我的订单」中继续处理。')}</p><Button onClick={() => navigate('store')}>{t('返回商店')}</Button></section> : isDetail ? <>
+        </section><ProductCatalog catalogReady={store.catalogReady} error={store.error} hiddenProductIds={store.hiddenProductIds} productOrder={store.productOrder} offers={store.catalog} onHelp={help} onOrders={() => navigate('orders')} onNavigate={navigate} /></> : isDetail && productDelisted ? <section className="empty-orders page-width"><h1>{t('该商品已下架')}</h1><p>{t('商店暂不销售此商品，已有订单可在「我的订单」中继续处理。')}</p><Button onClick={() => navigate('store')}>{t('返回商店')}</Button></section> : isDetail ? <>
         <section className="detail-intro page-width reveal-in"><nav className="product-breadcrumb" aria-label="当前位置"><a href={storefrontHref('store')} onClick={event => { if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); navigate('store') }}>全部商品</a><ChevronRight size={13} /><span aria-current="page">{product.name}</span></nav><h1>{product.name}</h1><p>{product.tagline}</p></section>
         <PurchaseWorkspace product={product} plans={plans} plan={plan} selected={selected} store={store} setSelected={setSelected} beginPurchase={beginPurchase} help={help} onGuide={() => document.getElementById('how-it-works')?.scrollIntoView({ behavior: 'auto' })} />
-        {isXGift ? <section className="delivery-guide page-width" id="how-it-works" aria-label="充值流程">{[['01', '填写用户名', '输入 @ 用户名，验证账号。'], ['02', '确认账号并付款', '确认账号，通过支付宝付款。'], ['03', '等待到账', '自动处理，进度随时可查。']].map(([n, title, text]) => <article key={n}><small>{n} / 账号充值</small><h3>{title}</h3><p>{text}</p></article>)}</section> : isEmailProduct ? <section className="delivery-guide page-width" id="how-it-works" aria-label="邮件交付流程">{[['01', museInvite ? '选择服务并付款' : isAccountDelivery ? '选择套餐并付款' : '选择会员并付款', '填写能够正常接收邮件的邮箱，核对购买说明后完成支付。'], ['02', isManualDelivery ? '付款后人工发货' : '付款后自动发货', museInvite ? '付款确认后由工作人员发送邀请码与兑换说明，可在订单页查看，也会发送至下单邮箱。' : isManualDelivery ? '付款确认后由工作人员发送领取链接与说明，可在订单页查看，也会发送至下单邮箱。' : '付款确认后自动发货，' + (isAccountDelivery ? '账号资料与说明' : '领取资料与说明') + '可在订单页查看，也会发送至下单邮箱。'], ['03', isAccountDelivery ? '查收资料，登录账号' : '查看邮件，完成领取', museInvite || isAccountDelivery ? accountDeliveryNote : '按邮件中的说明领取或兑换，遇到问题可通过原订单联系支持。']].map(([n, title, text]) => <article key={n}><small>{n} / 邮件交付</small><h3>{title}</h3><p>{text}</p></article>)}</section> : isSms ? <section data-scroll-reveal className="how-section page-width" id="how-it-works"><div className="section-heading"><span className="section-kicker">简单三步</span><h2>从选择，到开始。</h2><p>每一步都清楚，每个结果都可查。</p></div><div className="how-grid">{[
+        {isXGift ? <section className="delivery-guide page-width" id="how-it-works" aria-label="充值流程">{[['01', '填写用户名', '输入 @ 用户名，验证账号。'], ['02', '确认账号并付款', '确认账号，通过支付宝付款。'], ['03', '等待到账', '自动处理，进度随时可查。']].map(([n, title, text]) => <article key={n}><small>{n} / 账号充值</small><h3>{title}</h3><p>{text}</p></article>)}</section> : isEmailProduct ? <section className="delivery-guide page-width" id="how-it-works" aria-label="邮件交付流程">{deliverySteps.map(([n, title, text]) => <article key={n}><small>{n} / 邮件交付</small><h3>{title}</h3><p>{text}</p></article>)}</section> : isSms ? <section data-scroll-reveal className="how-section page-width" id="how-it-works"><div className="section-heading"><span className="section-kicker">简单三步</span><h2>从选择，到开始。</h2><p>每一步都清楚，每个结果都可查。</p></div><div className="how-grid">{[
           { n: '01', icon: CreditCard, title: isSms ? SMS_STEPS[0] : '选择并付款', text: '选好适合自己的计划，通过支付宝完成订单付款。' },
           { n: '02', icon: FileKey2, title: isSms ? SMS_STEPS[1] : '连接你的账号', text: isSms ? '付款确认后，在订单中获取手机号，无需提交 Session。' : '付款确认后，按指引提交账号凭据，进入开通流程。' },
           { n: '03', icon: Sparkles, title: isSms ? SMS_STEPS[2] : '等待开通结果', text: isSms ? '获取手机号后点击查询结果，查看短信状态与验证码。' : '随时在订单页查看进度，开通后继续使用原来的账号。' },
         ].map(({ n, icon: Icon, title, text }) => <div className="how-step" key={n}><div className="how-step-top"><Icon size={22} strokeWidth={1.4} /><span>{n}</span></div><h3>{title}</h3><p>{text}</p></div>)}</div></section> : <RechargeGuide offers={store.catalog} />}
-        <section data-scroll-reveal className="faq-section page-width" id="help"><div className="faq-heading"><span className="section-kicker">你可能想知道</span><h2>一些问题，<br />提前说清楚。</h2><button className="text-button" onClick={openSupport}>还有疑问？联系支持 <ArrowRight size={15} /></button></div><Accordion className="faq-list">{(isXGift ? [['需要提供密码吗？', '只需接收账号的 X 用户名，不需要密码或 Cookie。'], ['我的账号可以用吗？', '下单前会验证账号，以检测结果为准。'], ['付款后怎么查看结果？', '在原订单查看进度，处理完成后前往 X 核对到账；有疑问可联系支持。']] : isEmailProduct ? [['如何发货？', museInvite ? '付款确认后由工作人员发送邀请码与兑换说明，可在订单页查看，也会发送至下单邮箱。' : isAccountDelivery ? '付款确认后，账号资料与使用说明自动发送到下单邮箱，可在原订单查看发货进度。' : isManualDelivery ? '付款确认后由工作人员发送领取链接与说明，可在订单页查看，也会发送至下单邮箱。发货状态和进度可在原订单查看。' : '付款确认后自动发货，领取资料与说明可在订单页查看，也会发送至下单邮箱。发货状态和进度可在原订单查看。'], ['需要提交账号密码吗？', museInvite ? '不需要。请自行注册 Muse 账号，只使用订单中的邀请码；不要向任何人提供账号密码。' : isAccountDelivery ? '不需要提供账号密码或 Session。收到邮件后按资料登录并立即改密，勿将资料转发给他人。' : '下单不需要提供账号密码或 Session。收到邮件后，按领取链接或兑换说明操作。'], ['没有收到邮件怎么办？', '请先确认订单是否已发货，再检查收件箱和垃圾邮件；仍未找到可通过原订单联系支持。']] : isSms ? smsFaq : subscriptionFaq).map(([q, a], i) => <AccordionItem key={q} value={`faq-${i}`}><AccordionTrigger>{q}</AccordionTrigger><AccordionContent>{a}</AccordionContent></AccordionItem>)}</Accordion></section>
+        <section data-scroll-reveal className="faq-section page-width" id="help"><div className="faq-heading"><span className="section-kicker">你可能想知道</span><h2>一些问题，<br />提前说清楚。</h2><button className="text-button" onClick={openSupport}>还有疑问？联系支持 <ArrowRight size={15} /></button></div><Accordion className="faq-list">{(isXGift ? [['需要提供密码吗？', '只需接收账号的 X 用户名，不需要密码或 Cookie。'], ['我的账号可以用吗？', '下单前会验证账号，以检测结果为准。'], ['付款后怎么查看结果？', '在原订单查看进度，处理完成后前往 X 核对到账；有疑问可联系支持。']] : isEmailProduct ? emailFaq : isSms ? smsFaq : subscriptionFaq).map(([q, a], i) => <AccordionItem key={q} value={`faq-${i}`}><AccordionTrigger>{q}</AccordionTrigger><AccordionContent>{a}</AccordionContent></AccordionItem>)}</Accordion></section>
       </> : page === 'orders' ? <section className="orders-page page-width reveal-in">
         <div className="orders-heading">
           <div><span className="section-kicker">YOUR ORDERS</span><h1>{t('我的订单')}<span>{t('每一步，都有记录。')}</span></h1></div>

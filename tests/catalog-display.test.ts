@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { catalogOfferSummary, catalogStartingPrice, catalogSubscriptionPlans, formatCatalogPrice } from '../src/lib/catalog-display.ts'
+import { catalogOfferSummary, catalogStartingPrice, catalogSubscriptionPlans, formatCatalogPrice, museShelfSummary, resolveCatalogPlan } from '../src/lib/catalog-display.ts'
 import type { CatalogPlan } from '../src/lib/api.ts'
 
 const offer = (id: string, price: number, enabled = 1): CatalogPlan => ({ id, price_cents: price, enabled, product_id: 'chatgpt', name: id, renewal_only: 0, version: 1 })
@@ -39,4 +39,46 @@ test('sold-out cards retain the lowest enabled price, while empty and paused car
   assert.deepEqual(catalogOfferSummary([paused, xOffer('long', 6500, 0), soldOut]), { lowest: soldOut, stock: 0 })
   assert.deepEqual(catalogOfferSummary([paused]), { lowest: undefined, stock: null })
   assert.deepEqual(catalogOfferSummary([]), { lowest: undefined, stock: null })
+})
+
+const museOffer = (id: string, price: number, enabled = 1): CatalogPlan => ({ ...offer(id, price, enabled), product_id: 'muse' })
+
+test('detail pages pick an enabled plan when the default or selection is delisted', () => {
+  const plans = [
+    { id: 'muse-1b', enabled: false },
+    { id: 'muse-boost-1b', enabled: true },
+    { id: 'muse-invite-assist', enabled: true },
+  ]
+  assert.equal(resolveCatalogPlan(plans, 'muse-1b', 'muse-boost-1b')?.id, 'muse-boost-1b')
+  assert.equal(resolveCatalogPlan(plans, 'muse-invite-assist', 'muse-boost-1b')?.id, 'muse-invite-assist')
+  assert.equal(resolveCatalogPlan(plans, 'unknown', 'muse-1b')?.id, 'muse-boost-1b')
+  assert.equal(resolveCatalogPlan([{ id: 'paused', enabled: false }], 'paused', 'paused')?.id, 'paused')
+})
+
+test('Muse shelf copy only mentions the enabled plan shapes', () => {
+  const offers = [
+    museOffer('muse-1b', 50, 0),
+    museOffer('muse-2b', 1490, 0),
+    museOffer('muse-boost-1b', 50),
+    museOffer('muse-boost-30b', 1500),
+    museOffer('muse-invite-assist', 500),
+  ]
+  assert.deepEqual(museShelfSummary(offers), {
+    badge: 'Token 代充 / 邀请协助',
+    spec: 'Token 代充 · 新用户邀请协助',
+    price: 0.5,
+    unit: ' / B',
+  })
+  assert.deepEqual(museShelfSummary([museOffer('muse-invite-assist', 500)]), {
+    badge: '邀请协助',
+    spec: '新用户邀请协助',
+    price: 5,
+    unit: ' / 个邀请码',
+  })
+  assert.deepEqual(museShelfSummary([museOffer('muse-1b', 50), museOffer('muse-boost-1b', 50)]), {
+    badge: '成品号 / Token 代充',
+    spec: '成品号 · Token 代充',
+    price: 0.5,
+    unit: ' / B',
+  })
 })

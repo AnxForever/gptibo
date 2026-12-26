@@ -13,7 +13,7 @@ export const PLANS = [
   { id: 'muse-1b', productId: 'muse', name: '1B Tokens', price: 0.5, renewalOnly: false, subtitle: '把灵感，变成作品。', description: 'Muse AI 1B Tokens · 账号资料邮件交付', features: ['1B Tokens', '账号资料邮件交付', '¥0.50 · 不支持质保 · 收到后尽快登录'] },
   { id: 'muse-2b', productId: 'muse', name: '2B Tokens', price: 14.9, renewalOnly: false, subtitle: '把灵感，变成作品。', description: 'Muse AI 2B Tokens · 账号资料邮件交付', features: ['2B Tokens', '账号资料邮件交付', '2 小时登录质保 · 首次登录即结束'] },
   { id: 'muse-31b', productId: 'muse', name: '31B Tokens', price: 39.9, renewalOnly: false, subtitle: '把灵感，变成作品。', description: 'Muse AI 31B Tokens · 账号资料邮件交付', features: ['31B Tokens', '账号资料邮件交付', '不支持质保 · 收到后尽快登录'] },
-  { id: 'muse-invite-assist', productId: 'muse', name: '新用户邀请协助', price: 0.5, renewalOnly: false, subtitle: '用你自己的账号，安全开始。', description: '合法邀请码与兑换说明 · 人工邮件交付', features: ['邀请码与兑换说明', '自行注册 · 48 小时内兑换', '不承诺固定 token · 不支持质保'] },
+  { id: 'muse-invite-assist', productId: 'muse', name: '新用户邀请协助', price: 5, renewalOnly: false, subtitle: '用你自己的账号，安全开始。', description: '合法邀请码与兑换说明 · 人工邮件交付', features: ['邀请码与兑换说明', '自行注册 · 48 小时内兑换', '不承诺固定 token · 不支持质保'] },
   ...Array.from({ length: 30 }, (_, index) => {
     const quantityB = index + 1
     return {

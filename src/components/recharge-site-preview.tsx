@@ -99,7 +99,7 @@ export function RechargeSitePreview() {
   }, [scene.phase, scene.view, payment])
   return <>
     <header className="site-header"><div className="header-inner"><button className="brand" aria-label="Anx 首页"><BrandMark /><span>Anx</span></button><nav aria-label="主导航"><button className="nav-link selected">全部商品</button><button className="nav-link">我的订单</button><button className="nav-link help-nav">帮助中心</button></nav><div className="header-actions"><Button variant="ghost" size="icon" className="theme-button">{scene.dark ? <Sun size={18} /> : <Moon size={18} />}</Button><span className="header-divider" /><Button variant="ghost" className="support-button"><LifeBuoy /><span>联系支持</span></Button></div></div></header>
-    <main><section className="detail-intro page-width"><nav className="product-breadcrumb"><a href="/">全部商品</a><ChevronRight size={13} /><span>ChatGPT</span></nav><h1>ChatGPT</h1><p>{product.tagline}</p></section>
+    <main><nav className="product-breadcrumb page-width"><a href="/">返回商店</a><ChevronRight size={14} /><span>ChatGPT</span></nav>
       <PurchaseWorkspace product={product} plans={plans} plan={plan} selected={selected} store={{ ready: true, busy: false, checkoutEnabled: true }} setSelected={noop} beginPurchase={noop} help={noop} onGuide={noop} />
     </main>
     <PurchaseFlow emailMode={emailMode} draft={{ plan: 'plus', price: plans[0].price }} initialEmail="you@example.com" onSubmitEmail={async () => {}} order={!emailMode ? order : undefined} open={scene.view !== 'package' || scene.phase === 4} onOpenChange={noop} onAction={noop} onOrders={noop} testingEnabled={false}>

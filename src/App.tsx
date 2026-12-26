@@ -1,5 +1,5 @@
 import { useStorefrontI18n } from '@/lib/storefront-i18n'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, ChevronRight, Clock3, CreditCard, FileKey2, LifeBuoy, Monitor, Moon, Search, ShieldCheck, Sparkles, Sun, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,7 +12,7 @@ import { RecoveryDialog } from '@/components/order-services'
 import { SupportContactsDialog } from '@/components/support-contacts'
 import { StoreAnnouncement } from '@/components/announcement-dialog'
 import { PurchaseFlow } from '@/components/purchase-flow'
-import { ProductCatalog } from '@/components/product-catalog'
+import { ProductCatalog, type CatalogFilters } from '@/components/product-catalog'
 import { PurchaseWorkspace } from '@/components/purchase-workspace'
 import { RechargeGuide } from '@/components/recharge-guide'
 import { PRODUCTS, SMS_STEPS, planQuantityLabel, productPlans, productForPlan, readPage } from '@/lib/products'
@@ -31,6 +31,7 @@ import './styles/motion.css'
 import './styles/catalog-conversion.css'
 import './styles/storefront-i18n.css'
 
+const defaultCatalogFilters: CatalogFilters = { category: 'all', query: '', sort: 'default' }
 const faq = [
   ['如何购买？', '选择服务并进入详情页，确认套餐与说明后填写可收件邮箱，完成支付宝付款即可。'],
   ['在哪里查看结果？', '通过「我的订单」查看进度或继续服务；也可通过下单邮箱验证找回。'],
@@ -53,6 +54,8 @@ function App() {
   const { locale, setLocale, t } = useStorefrontI18n()
   const [dark, setDark] = useState(initialTheme)
   const [page, setPage] = useState(readPage)
+  const [catalogFilters, setCatalogFilters] = useState(defaultCatalogFilters)
+  const catalogPosition = useRef<{ productId: string; top: number } | null>(null)
   const [emailOpen, setEmailOpen] = useState(false)
   const [purchaseNoticeOpen, setPurchaseNoticeOpen] = useState(false)
   const [acceptedPlan, setAcceptedPlan] = useState<PlanId | null>(null)
@@ -156,13 +159,30 @@ function App() {
     window.addEventListener('popstate', listener)
     return () => { window.removeEventListener('hashchange', listener); window.removeEventListener('popstate', listener) }
   }, [])
-  useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); if (!document.querySelector('[data-slot=dialog-content]')) document.getElementById('main-content')?.focus({ preventScroll: true }) }, [page])
+  useEffect(() => {
+    const position = page === 'store' ? catalogPosition.current : null
+    const link = position && document.getElementById('catalog-link-' + position.productId)
+    window.scrollTo({ top: link ? position.top : 0, behavior: 'instant' })
+    if (!document.querySelector('[data-slot=dialog-content]')) {
+      const target = link ?? document.getElementById('main-content')
+      target?.focus({ preventScroll: true })
+    }
+  }, [page])
   useEffect(() => {
     if (store.ready && !store.shopUnavailable && (!location.pathname.startsWith('/r/') && !location.pathname.startsWith('/s/') || partnerSlug)) trackVisitor(location.pathname)
   }, [page, store.ready, store.shopUnavailable, partnerSlug])
   const navigate = (next: string) => {
     const href = storefrontHref(next)
     if (isClosedHomepage(new URL(href, location.href))) { location.assign(href); return }
+    if (page === 'store') {
+      catalogPosition.current = next.startsWith('product/')
+        ? { productId: next.slice('product/'.length), top: window.scrollY }
+        : null
+      if (next === 'store') {
+        setCatalogFilters(defaultCatalogFilters)
+        window.scrollTo({ top: 0, behavior: 'instant' })
+      }
+    }
     if (location.pathname + location.search + location.hash !== href) history.pushState(history.state, '', href)
     setPage(next)
   }
@@ -184,11 +204,21 @@ function App() {
     </div></header>
     <main id="main-content" tabIndex={-1}>
       {store.error && <div className="storage-warning" role="alert">{t(store.error)} <Button variant="ghost" onClick={() => void store.refresh()}>{t('重试')}</Button></div>}
-      {page === 'store' ? <><section className="store-intro page-width reveal-in">
-        <div><h1>{store.partner?.headline || <>{t('商店。')}<span>{t('找到适合你的服务。')}</span></>}</h1><p>{description}</p></div>
-        <div className="store-intro-support"><span>{t('选购遇到问题？')}</span><Button variant="ghost" onClick={openSupport}>{t('联系支持')}<ArrowRight size={14} /></Button></div>
-        </section><ProductCatalog catalogReady={store.catalogReady} error={store.error} hiddenProductIds={store.hiddenProductIds} productOrder={store.productOrder} offers={store.catalog} onHelp={help} onOrders={() => navigate('orders')} onNavigate={navigate} /></> : isDetail && productDelisted ? <section className="empty-orders page-width"><h1>{t('该商品已下架')}</h1><p>{t('商店暂不销售此商品，已有订单可在「我的订单」中继续处理。')}</p><Button onClick={() => navigate('store')}>{t('返回商店')}</Button></section> : isDetail ? <>
-        <section className="detail-intro page-width reveal-in"><nav className="product-breadcrumb" aria-label="当前位置"><a href={storefrontHref('store')} onClick={event => { if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); navigate('store') }}>全部商品</a><ChevronRight size={13} /><span aria-current="page">{product.name}</span></nav><h1>{product.name}</h1><p>{product.tagline}</p></section>
+      {page === 'store' ? <ProductCatalog
+        headline={store.partner?.headline} description={store.partner?.description}
+        filters={catalogFilters} onFilter={setCatalogFilters}
+        catalogReady={store.catalogReady} error={store.error} offers={store.catalog}
+        hiddenProductIds={store.hiddenProductIds} productOrder={store.productOrder}
+        onOrders={() => navigate('orders')} onNavigate={navigate}
+      /> : isDetail && productDelisted ? <section className="empty-orders page-width"><h1>{t('该商品已下架')}</h1><p>{t('商店暂不销售此商品，已有订单可在「我的订单」中继续处理。')}</p><Button onClick={() => navigate('store')}>{t('返回商店')}</Button></section> : isDetail ? <>
+        <nav className="product-breadcrumb page-width" aria-label={t('当前位置')}>
+          <a href={storefrontHref('store')} onClick={event => {
+            if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+            event.preventDefault()
+            navigate('store')
+          }}>{t('返回商店')}</a>
+          <ChevronRight size={14} aria-hidden="true" /><span aria-current="page">{t(product.name)}</span>
+        </nav>
         <PurchaseWorkspace product={product} plans={plans} plan={plan} selected={selected} store={store} setSelected={setSelected} beginPurchase={beginPurchase} help={help} onGuide={() => document.getElementById('how-it-works')?.scrollIntoView({ behavior: 'auto' })} />
         {isXGift ? <section className="delivery-guide page-width" id="how-it-works" aria-label="充值流程">{[['01', '填写用户名', '输入 @ 用户名，验证账号。'], ['02', '确认账号并付款', '确认账号，通过支付宝付款。'], ['03', '等待到账', '自动处理，进度随时可查。']].map(([n, title, text]) => <article key={n}><small>{n} / 账号充值</small><h3>{title}</h3><p>{text}</p></article>)}</section> : isEmailProduct ? <section className="delivery-guide page-width" id="how-it-works" aria-label="邮件交付流程">{deliverySteps.map(([n, title, text]) => <article key={n}><small>{n} / 邮件交付</small><h3>{title}</h3><p>{text}</p></article>)}</section> : isSms ? <section data-scroll-reveal className="how-section page-width" id="how-it-works"><div className="section-heading"><span className="section-kicker">简单三步</span><h2>从选择，到开始。</h2><p>每一步都清楚，每个结果都可查。</p></div><div className="how-grid">{[
           { n: '01', icon: CreditCard, title: isSms ? SMS_STEPS[0] : '选择并付款', text: '选好适合自己的计划，通过支付宝完成订单付款。' },

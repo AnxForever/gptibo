@@ -126,8 +126,15 @@ export function PurchaseWorkspace({ product, plans, plan, selected, store, setSe
   return (<section className="purchase-workspace page-width reveal-in delay-1" aria-label={product.name + ' 套餐选择'} id="subscriptions">
           <div className="product-area">
             <div className="product-topline"><span className="section-kicker">{singlePlan ? '01 / 商品规格' : '01 / 选择套餐'}</span><span className={`availability ${availabilityTone}`}><span />{availabilityLabel}</span></div>
-            <div className="product-heading"><ProductMark productId={product.id} /><div><h2>{product.name}</h2><p>{product.tagline}</p></div><Badge variant="outline" className="personal-badge"><UserRound size={12} />{product.badge}</Badge></div>
-            <div className="product-pitch"><h3 key={selected} className="state-enter">{plan.subtitle}</h3><p>{plan.renewalOnly ? '本套餐仅支持已有订阅续费，暂不支持新开。' : product.pitch}</p></div>
+            <div className="product-heading">
+              <ProductMark productId={product.id} />
+              <div>
+                <h1>{product.name}</h1>
+                <p key={selected} className="state-enter">{singlePlan && !isMuse ? product.tagline : plan.subtitle}</p>
+              </div>
+              <Badge variant="outline" className="personal-badge"><UserRound size={12} />{product.badge}</Badge>
+            </div>
+            <p className="product-pitch">{plan.renewalOnly ? '本套餐仅支持已有订阅续费，暂不支持新开。' : product.pitch}</p>
             {isEmail && !isGmail && (product.id === 'gemini' || product.id === 'duolingo' || product.id === 'elevenlabs') && <MembershipScene productId={product.id as 'gemini' | 'duolingo' | 'elevenlabs'} />}
             {accountFacts && <dl className="account-facts" aria-label="交付与质保说明">{accountFacts.map(({ label, value, icon: Icon }) => <div key={label}><dt><Icon size={13} aria-hidden="true" />{label}</dt><dd>{value}</dd></div>)}</dl>}
             {isMuse && museTabs.length > 1 && <div className="plan-options muse-tabs" role="tablist" aria-label="Muse 商品分类">{museTabs.map(tab => <button key={tab.id} type="button" role="tab" aria-selected={museTab === tab.id} className={museTab === tab.id ? 'is-selected' : ''} onClick={() => setSelected(tab.first)}>{tab.label}</button>)}</div>}
